@@ -430,6 +430,7 @@ function normalizePhase3Data(save) {
         if (!BUILD_DEFINITIONS[value]) return;
         selectedBuild = value;
         applyBuildStats();
+        recordCurrentBuildMaxedStats();
         updateMenuStats();
         renderPhase3();
         saveGame(true);
@@ -1891,7 +1892,8 @@ function loadGameSave(dataOverride = undefined, options = {}) {
     const playButton = document.getElementById('btn-continue');
     if (playButton) playButton.disabled = false;
     saveWritesAuthorized = true;
-    if (saveWasMigrated || migratedMissionRewards) saveGame(true);
+    const maxedStatsReconciled = recordCurrentBuildMaxedStats();
+    if (saveWasMigrated || migratedMissionRewards || maxedStatsReconciled) saveGame(true);
     // Réconciliation : marquer comme acheté tout produit déjà possédé mais
     // absent de purchasedProducts (ex. sauvegardes V1.0.0, artefacts obtenus
     // par choix de niveau, upgrades de caractéristiques).
@@ -1921,6 +1923,34 @@ function recordBuildMaxedStat(statName) {
     if (!buildMaxedStats[selectedBuild]) buildMaxedStats[selectedBuild] = {};
     buildMaxedStats[selectedBuild][statName] = true;
     updateGameCompletionDisplay();
+}
+
+function recordCurrentBuildMaxedStats() {
+    if (!BUILD_DEFINITIONS[selectedBuild]) return false;
+    const existingStats = buildMaxedStats[selectedBuild];
+    const stats = existingStats && typeof existingStats === 'object' && !Array.isArray(existingStats)
+        ? existingStats
+        : {};
+    let changed = false;
+    const currentStats = {
+        hp: player.maxHp >= MAX_PLAYER_HP,
+        speed: player.speed >= MAX_PLAYER_SPEED,
+        defense: player.defense >= MAX_PLAYER_DEFENSE - 1e-9,
+        damage: player.attackDamage >= MAX_PLAYER_ATTACK_DAMAGE
+    };
+
+    for (const [statName, isMaxed] of Object.entries(currentStats)) {
+        if (isMaxed && stats[statName] !== true) {
+            stats[statName] = true;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        buildMaxedStats[selectedBuild] = stats;
+        updateGameCompletionDisplay();
+    }
+    return changed;
 }
 
 function buyHealthUpgrade() {

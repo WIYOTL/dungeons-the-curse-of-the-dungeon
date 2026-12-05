@@ -40,7 +40,7 @@ Explore **3 worlds and 21 levels**, face their guardians, and uncover **7 secret
 - **Shareable seeded daily challenges**: invite friends to tackle the same setup.
 - **Endless mode and mastery goals**, followed by **New Game+** after the campaign.
 - An **interactive tutorial** and accessibility options: high contrast, larger text, and reduced motion.
-- **Completion tracking** to guide your 100% run: campaign, missions, secret rooms, bestiary, special challenges, builds, difficulties, and levers.
+- **Completion tracking** to guide your 100% run: campaign, missions, secret rooms, bestiary, special challenges, builds, difficulties, levers, and HP, speed, defense, and attack mastery for every build.
 
 ## Play on mobile
 
@@ -134,6 +134,7 @@ For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 - Save writes coordinated across tabs; future schemas are protected, page-close/reset behavior is hardened, and backup failures are reported
 - JSON export adapted for mobile: uses native sharing when available and keeps the Blob download URL alive long enough otherwise
 - Completion tracking hardened: builds and difficulties are recorded after every campaign victory; 100% was verified in desktop and mobile layouts
+- HP, speed, defense, and attack mastery is tracked for each of the four builds, including stats already at their cap when switching builds
 - Deterministic interior masonry added to every level without adding monsters; placement checks preserve paths, secret rooms, spawns, and collision behavior
 - 100% completion is attainable: exact weights, 10 generated levers, and the recursive side-mission completion objective
 - Speed-run timer based on `performance.now()`, CSP added (inline scripts are still allowed by the current architecture), local timezone for the daily challenge

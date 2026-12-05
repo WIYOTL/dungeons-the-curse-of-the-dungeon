@@ -17,6 +17,7 @@
 - Avertissement visible lorsque la sauvegarde principale réussit mais que la copie de secours IndexedDB ne peut pas être actualisée
 - Export JSON mobile utilisant la feuille de partage native lorsqu’elle est disponible ; sinon, l’URL Blob reste valide assez longtemps pour le téléchargement
 - Complétion des builds et des difficultés désormais enregistrée à chaque victoire de campagne, même après la défaite de tous les boss dans une précédente partie
+- Maîtrise des statistiques suivie séparément pour chaque build (PV, vitesse, défense et attaque) ; les statistiques déjà au maximum sont attribuées au build actif lors d’un changement de build ou du chargement d’une sauvegarde, et cette catégorie représente 13 % de la complétion
 - Progression 100 % vérifiée avec une sauvegarde entièrement complétée en affichage bureau et mobile
 - Murets intérieurs ajoutés de façon déterministe à chaque niveau pour renforcer l’ambiance de donjon et de labyrinthe, sans ajouter de monstres ; placement contrôlé pour préserver les chemins accessibles, les salles secrètes et les spawns
 - Tests e2e couvrant les 21 niveaux, le nombre de monstres inchangé, la navigation et les collisions des murets avec le joueur et les ennemis

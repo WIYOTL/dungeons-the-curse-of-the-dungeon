@@ -1176,6 +1176,7 @@ function claimSecretRoomReward(room) {
         rewardText = '🪙 +1000 Or · 🎨 Skin Secret débloqué';
     }
     updateMissionProgress('world-secrets', discoveredSecretRooms.length, 'set');
+    recordCurrentBuildMaxedStats();
     updateCollectionMissions();
     playCue('reward');
     saveGame(true);

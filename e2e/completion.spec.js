@@ -33,6 +33,68 @@ test('every campaign victory records its build and difficulty after all bosses a
     await expect.poll(() => page.evaluate(() => completedDifficulties.length)).toBe(4);
 });
 
+test('maxing stats with every build contributes the complete maxed-stats share to 100%', async ({ page }) => {
+    const result = await page.evaluate(() => {
+        const originalSaveGame = saveGame;
+        saveGame = () => true;
+        player.gold = 1_000_000;
+
+        const buildIds = Object.keys(BUILD_DEFINITIONS);
+        const purchaseUntilMax = (readValue, maximum, purchase, statName) => {
+            let attempts = 0;
+            while (readValue() < maximum - 1e-9 && attempts < 50) {
+                const previousValue = readValue();
+                purchase();
+                if (readValue() <= previousValue) {
+                    throw new Error(`${statName} did not increase while purchasing an upgrade`);
+                }
+                attempts++;
+            }
+            if (readValue() < maximum - 1e-9) {
+                throw new Error(`${statName} did not reach its maximum`);
+            }
+        };
+
+        try {
+            buildIds.forEach(buildId => {
+                setBuild(buildId);
+                purchaseUntilMax(() => player.maxHp, MAX_PLAYER_HP, buyHealthUpgrade, `${buildId} HP`);
+                purchaseUntilMax(() => player.speed, MAX_PLAYER_SPEED, buySpeedUpgrade, `${buildId} speed`);
+                purchaseUntilMax(() => player.defense, MAX_PLAYER_DEFENSE, buyDefenseUpgrade, `${buildId} defense`);
+                purchaseUntilMax(
+                    () => player.attackDamage,
+                    MAX_PLAYER_ATTACK_DAMAGE,
+                    buyAttackUpgrade,
+                    `${buildId} damage`
+                );
+            });
+
+            const recordedStats = Object.fromEntries(buildIds.map(buildId => [
+                buildId,
+                ['hp', 'speed', 'defense', 'damage'].every(stat => buildMaxedStats[buildId]?.[stat] === true)
+            ]));
+            const percentWithMaxedStats = getGameCompletionPercent();
+            buildMaxedStats = {};
+            const percentWithoutMaxedStats = getGameCompletionPercent();
+
+            return {
+                recordedStats,
+                maxedStatsCompletionShare: percentWithMaxedStats - percentWithoutMaxedStats
+            };
+        } finally {
+            saveGame = originalSaveGame;
+        }
+    });
+
+    expect(result.recordedStats).toEqual({
+        vanguard: true,
+        duelist: true,
+        ranger: true,
+        paladin: true
+    });
+    expect(result.maxedStatsCompletionShare).toBe(13);
+});
+
 test('complete save data reaches 100 percent on desktop and mobile layouts', async ({ page }) => {
     const completeAllProgress = () => {
         const levelIds = worldsData.flatMap(world => world.levels.map(level => level.id));

@@ -40,7 +40,7 @@ Explorez **3 mondes et 21 niveaux**, affrontez leurs gardiens et cherchez les **
 - **Des défis quotidiens à seed partageable** : invitez vos amis à tenter la même configuration.
 - **Le mode sans fin et ses objectifs de maîtrise**, puis **New Game+** après la campagne.
 - **Tutoriel interactif** et options d’accessibilité : contraste renforcé, texte agrandi et animations réduites.
-- **Suivi de complétion** pour vous aider à poursuivre le 100 % : campagne, missions, salles secrètes, bestiaire, défis spéciaux, builds, difficultés et leviers.
+- **Suivi de complétion** pour vous aider à poursuivre le 100 % : campagne, missions, salles secrètes, bestiaire, défis spéciaux, builds, difficultés, leviers et maîtrise des PV, de la vitesse, de la défense et de l’attaque avec chaque build.
 
 ## Jouer sur mobile
 
@@ -134,6 +134,7 @@ Pour les détails de publication ou de configuration Supabase, voir le [guide de
 - Écritures de sauvegarde coordonnées entre onglets ; schémas futurs protégés, fermeture/réinitialisation fiabilisées et avertissement affiché si la copie de secours échoue
 - Export JSON adapté au mobile : partage natif si disponible, téléchargement Blob maintenu assez longtemps sinon
 - Progression complétée fiabilisée : builds et difficultés enregistrés à chaque victoire de campagne ; 100 % vérifié sur les affichages bureau et mobile
+- Maîtrise des quatre statistiques (PV, vitesse, défense, attaque) comptabilisée pour chacun des quatre builds, y compris les statistiques déjà au maximum lors d’un changement de build
 - Murets intérieurs ajoutés de façon déterministe dans chaque niveau, sans monstres supplémentaires ; placement vérifié pour les chemins, salles secrètes, spawns et collisions
 - Le 100 % de complétion est atteignable : poids exacts, 10 leviers générés et mission récursive « Fini les missions secondaires ! » fonctionnelle
 - Timer Speed-run basé sur `performance.now()`, politique CSP ajoutée (les scripts inline restent autorisés par l’architecture actuelle), fuseau local du défi quotidien
