@@ -7,6 +7,9 @@ let notificationInProgress = false;
 const WORLD_WIDTH = 1400;
 const WORLD_HEIGHT = 1000;
 const BASE_PLAYER_HP = 120;
+const BASE_PLAYER_SPEED = 3.8;
+const BASE_PLAYER_DEFENSE = 0.1;
+const BASE_PLAYER_ATTACK_DAMAGE = 22;
 const MAX_PLAYER_HP = 300;
 const MAX_PLAYER_DEFENSE = 0.75;
 const MAX_PLAYER_ATTACK_DAMAGE = 100;
@@ -255,16 +258,16 @@ let player = {
     x: 120,
     y: 120,
     radius: 15,
-    speed: 3.8,
+    speed: BASE_PLAYER_SPEED,
     hp: BASE_PLAYER_HP,
     maxHp: BASE_PLAYER_HP,
     gold: 0,
     skin: 'default',
-    defense: 0.1,
+    defense: BASE_PLAYER_DEFENSE,
     ownedSkins: ['default'],
     attackRange: 60,
     attackArc: Math.PI / 1.4,
-    attackDamage: 22,
+    attackDamage: BASE_PLAYER_ATTACK_DAMAGE,
     attackCooldown: 0,
     isSwinging: false,
     swingTimer: 0,

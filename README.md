@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-**Français** · [English](README_en.md) · **V1.1.3**
+**Français** · [English](README_en.md) · **V1.1.4**
 
 > **Entrez dans le donjon. Brisez la malédiction.**<br>
 > Un jeu d’action fantastique jouable dans votre navigateur, sur ordinateur comme sur mobile.
@@ -121,25 +121,11 @@ Pour les détails de publication ou de configuration Supabase, voir le [guide de
 
 ## Mises à jour
 
-### V1.1.3 (4 décembre 2026)
+### V1.1.4 (5 décembre 2026)
 
-- Écran noir corrigé (iPhone, macOS, Windows) : balise `</div>` manquante dans `#victory-screen` — l'interface et le canvas étaient imbriqués dans un écran masqué
-- Libellé « · MAX » des PV réservé au plafond de 300 PV (menu et HUD), aligné sur les autres statistiques
-- Compteur de leviers « Leviers X / 10 » ajouté au panneau Progression & Défis (stat en tête du panneau + ligne dans les statistiques avancées)
-- Compteur de leviers fiabilisé : clés uniques par niveau et sauvegarde immédiate après activation
-- Zoom navigateur conservé pour l’accessibilité ; les gestes de zoom accidentel sont bloqués uniquement pendant la partie
-- Cycle PWA fiabilisé : chargement réseau avec cache de secours hors ligne, rechargement après chaque mise à jour et nettoyage limité aux caches de Dungeons
-- Serveur de test local avec cache désactivé (`Serveur-Test-Iphone.command`) : Safari recharge toujours la dernière version
-- Sauvegardes mobiles renforcées : copie de secours et restauration IndexedDB, y compris si localStorage est inaccessible ; sauvegardes de slots et imports persistés sur les deux stockages
-- Écritures de sauvegarde coordonnées entre onglets ; schémas futurs protégés, fermeture/réinitialisation fiabilisées et avertissement affiché si la copie de secours échoue
-- Export JSON adapté au mobile : partage natif si disponible, téléchargement Blob maintenu assez longtemps sinon
-- Progression complétée fiabilisée : builds et difficultés enregistrés à chaque victoire de campagne ; 100 % vérifié sur les affichages bureau et mobile
-- Maîtrise des quatre statistiques (PV, vitesse, défense, attaque) comptabilisée pour chacun des quatre builds, y compris les statistiques déjà au maximum lors d’un changement de build
-- Murets intérieurs ajoutés de façon déterministe dans chaque niveau, sans monstres supplémentaires ; placement vérifié pour les chemins, salles secrètes, spawns et collisions
-- Le 100 % de complétion est atteignable : poids exacts, 10 leviers générés et mission récursive « Fini les missions secondaires ! » fonctionnelle
-- Timer Speed-run basé sur `performance.now()`, politique CSP ajoutée (les scripts inline restent autorisés par l’architecture actuelle), fuseau local du défi quotidien
-- Tests e2e de régression ajoutés pour les sauvegardes, la complétion, les murets, les mises à jour PWA successives, l’isolation des caches, le zoom et l’activation tactile/persistante des leviers
-- Test e2e de la parade stabilisé (fenêtre de vérification élargie)
+- Suivi de la maîtrise des statistiques corrigé pour chaque build : PV, vitesse, défense et attaque déjà au maximum sont aussi crédités lors d’un changement de build ou du chargement d’une sauvegarde
+- Catégorie « statistiques maxées » représentant 13 % de la complétion, avec validation e2e des quatre builds et de leur contribution
+- Cache PWA renouvelé pour distribuer le shell V1.1.4 et supprimer les anciens caches Dungeons
 
 ### V1.1.1 (21 novembre 2026)
 

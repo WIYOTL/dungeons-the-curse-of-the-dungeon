@@ -1,9 +1,13 @@
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => {
-        const hadController = Boolean(navigator.serviceWorker.controller);
+        let hasSeenController = Boolean(navigator.serviceWorker.controller);
         let reloadedForNewSw = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (!hadController || reloadedForNewSw || !navigator.serviceWorker.controller) return;
+            if (!navigator.serviceWorker.controller || reloadedForNewSw) return;
+            if (!hasSeenController) {
+                hasSeenController = true;
+                return;
+            }
             reloadedForNewSw = true;
             location.reload();
         });

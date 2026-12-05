@@ -1,5 +1,19 @@
 # Changelog
 
+## V1.1.4 — 5 décembre 2026
+
+### Corrections
+- Maîtrise des PV, de la vitesse, de la défense et de l’attaque désormais suivie pour chaque build, y compris les statistiques déjà au maximum lors d’un changement de build ou du chargement d’une sauvegarde
+- Sauvegardes antérieures au suivi par build réconciliées depuis leurs bonus d’amélioration persistés, sans attribuer les statistiques qui ne sont pas au maximum
+- Arbitrage des sauvegardes concurrentes affiné avec une séquence haute résolution ; en cas d’égalité exacte, la sauvegarde déjà persistée est conservée
+- Rechargement PWA corrigé après la première prise de contrôle du service worker sur une page déjà ouverte
+- Complétion de campagne vérifiée sur le vrai parcours de victoire, avec persistance après rechargement
+- Catégorie des statistiques maxées vérifiée : les quatre builds entièrement maîtrisés contribuent 13 % à la complétion (3,25 % par build)
+
+### Maintenance
+- Cache du service worker renouvelé pour servir le shell de la V1.1.4 et retirer les anciens caches Dungeons
+- Tests de non-régression couvrant les achats et rechargements des quatre builds, la migration des anciennes sauvegardes, les écritures concurrentes à timestamp égal, les mises à jour successives du service worker et la cohérence de version
+
 ## V1.1.3 — 4 décembre 2026
 
 

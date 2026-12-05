@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-[Français](README.md) · **English** · **V1.1.3**
+[Français](README.md) · **English** · **V1.1.4**
 
 > **Enter the dungeon. Break the curse.**<br>
 > A fantasy action game you can play in your browser on desktop or mobile.
@@ -121,25 +121,11 @@ For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 
 ## Updates
 
-### V1.1.3 (December 4, 2026)
+### V1.1.4 (December 5, 2026)
 
-- Black screen fixed (iPhone, macOS, Windows): missing `</div>` in `#victory-screen` — the interface and canvas were nested inside a hidden screen
-- « MAX » HP label now reserved for the reached 300 HP cap (menu and in-game HUD), aligned with other stats
-- Lever counter « Levers X / 10 » added to the Progression & Challenges panel (stat at the top + row in advanced stats)
-- Lever tracking hardened with unique per-level keys and an immediate save after activation
-- Browser zoom remains available for accessibility; accidental zoom gestures are blocked only during gameplay
-- PWA lifecycle hardened: network-first loading with offline cache fallback, reload after each update, and cleanup restricted to Dungeons caches
-- Local test server with caching disabled (`Serveur-Test-Iphone.command`): Safari always reloads the latest version
-- Mobile saves hardened with an IndexedDB backup and recovery path when localStorage is unavailable; save slots and imports persist to both storage layers
-- Save writes coordinated across tabs; future schemas are protected, page-close/reset behavior is hardened, and backup failures are reported
-- JSON export adapted for mobile: uses native sharing when available and keeps the Blob download URL alive long enough otherwise
-- Completion tracking hardened: builds and difficulties are recorded after every campaign victory; 100% was verified in desktop and mobile layouts
-- HP, speed, defense, and attack mastery is tracked for each of the four builds, including stats already at their cap when switching builds
-- Deterministic interior masonry added to every level without adding monsters; placement checks preserve paths, secret rooms, spawns, and collision behavior
-- 100% completion is attainable: exact weights, 10 generated levers, and the recursive side-mission completion objective
-- Speed-run timer based on `performance.now()`, CSP added (inline scripts are still allowed by the current architecture), local timezone for the daily challenge
-- Regression tests added for saves, completion, dungeon walls, successive PWA updates, cache isolation, zoom behavior, and mobile lever activation/persistence
-- Parry e2e test stabilized (widened polling window)
+- Per-build stat mastery tracking fixed: HP, speed, defense, and attack caps are credited when switching builds or loading a save, including stats already at their maximum
+- The maxed-stats category is 13% of completion; e2e coverage verifies all four builds and their contribution
+- PWA cache renewed to deliver the V1.1.4 shell and remove older Dungeons caches
 
 ### V1.1.1 (November 21, 2026)
 

@@ -354,6 +354,57 @@ test('simultaneous tabs do not replace a newer persisted save with an older one'
     await secondPage.close();
 });
 
+test('same-millisecond saves preserve the higher-sequence save across tabs', async ({ page, context }) => {
+    expect(await page.evaluate(() => {
+        const first = buildSaveData().saveSequence;
+        const second = buildSaveData().saveSequence;
+        return Number.isFinite(first) && second > first;
+    })).toBe(true);
+
+    const secondPage = await context.newPage();
+    await secondPage.goto('/');
+    await secondPage.waitForFunction(() => window.__dungeonsEngineReady === true);
+    const sameTimestamp = new Date(Date.now() + 60_000).toISOString();
+    await Promise.all([
+        page.evaluate(async timestamp => {
+            const save = buildSaveData();
+            save.savedAt = timestamp;
+            save.saveSequence = 2;
+            save.score = 222;
+            await persistSaveRecord('dungeonsSave', JSON.stringify(save));
+        }, sameTimestamp),
+        secondPage.evaluate(async timestamp => {
+            const save = buildSaveData();
+            save.savedAt = timestamp;
+            save.saveSequence = 1;
+            save.score = 111;
+            await persistSaveRecord('dungeonsSave', JSON.stringify(save));
+        }, sameTimestamp)
+    ]);
+
+    await expect.poll(async () => {
+        const data = await readIndexedDbSave(page);
+        return data ? JSON.parse(data).score : null;
+    }).toBe(222);
+    await expect.poll(() => page.evaluate(() =>
+        JSON.parse(localStorage.getItem('dungeonsSave')).score
+    )).toBe(222);
+
+    const tiedWriteSaved = await secondPage.evaluate(async timestamp => {
+        const save = buildSaveData();
+        save.savedAt = timestamp;
+        save.saveSequence = 2;
+        save.score = 111;
+        return persistSaveRecord('dungeonsSave', JSON.stringify(save));
+    }, sameTimestamp);
+    expect(tiedWriteSaved).toBe(false);
+    await expect.poll(async () => {
+        const data = await readIndexedDbSave(page);
+        return data ? JSON.parse(data).score : null;
+    }).toBe(222);
+    await secondPage.close();
+});
+
 test('an older future-schema copy does not block a newer valid local save', async ({ page }) => {
     await startFirstLevel(page);
     await page.evaluate(async () => {

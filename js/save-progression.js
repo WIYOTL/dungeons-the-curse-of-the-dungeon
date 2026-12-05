@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.1.3';
+window.__DUNGEONS_SAVE_BUILD = 'V1.1.4';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -7,6 +7,15 @@ let fallbackSaveQueue = Promise.resolve();
 let latestSaveCompletion = Promise.resolve(false);
 let saveFailureNotified = false;
 let fallbackSaveFailureNotified = false;
+let lastSaveSequence = -Infinity;
+
+function getNextSaveSequence() {
+    const now = typeof performance !== 'undefined' && Number.isFinite(performance.timeOrigin)
+        ? performance.timeOrigin + performance.now()
+        : Date.now();
+    lastSaveSequence = Math.max(now, lastSaveSequence + 0.001);
+    return lastSaveSequence;
+}
 
 function openFallbackSaveDatabase() {
     if (!window.indexedDB) return Promise.reject(new Error('IndexedDB indisponible.'));
@@ -66,6 +75,27 @@ function isFutureSaveData(data) {
     return getSaveSchemaVersion(data) > SAVE_VERSION;
 }
 
+function getSaveOrder(data) {
+    if (typeof data !== 'string') return { timestamp: -1, sequence: -1 };
+    try {
+        const save = JSON.parse(data);
+        const timestamp = Date.parse(save.savedAt);
+        return {
+            timestamp: Number.isFinite(timestamp) ? timestamp : -1,
+            sequence: Number.isFinite(save.saveSequence) ? save.saveSequence : -1
+        };
+    } catch (error) {
+        return { timestamp: -1, sequence: -1 };
+    }
+}
+
+function compareSaveFreshness(leftData, rightData) {
+    const left = getSaveOrder(leftData);
+    const right = getSaveOrder(rightData);
+    if (left.timestamp !== right.timestamp) return left.timestamp - right.timestamp;
+    return left.sequence - right.sequence;
+}
+
 function shouldKeepExistingSave(existingData, incomingData) {
     if (typeof existingData !== 'string' || existingData === incomingData) return false;
     const existingTimestamp = getSaveTimestamp(existingData);
@@ -73,7 +103,7 @@ function shouldKeepExistingSave(existingData, incomingData) {
     if (isFutureSaveData(existingData) && !isFutureSaveData(incomingData)) {
         return existingTimestamp >= incomingTimestamp;
     }
-    return existingTimestamp > incomingTimestamp;
+    return compareSaveFreshness(existingData, incomingData) >= 0;
 }
 
 function preserveFutureSaveData(key, data) {
@@ -104,8 +134,8 @@ function writeFallbackSaveRecord(key, data, { force = false } = {}) {
             const currentData = [existingData, localData]
                 .filter(value => typeof value === 'string')
                 .sort((left, right) => {
-                    const timestampDifference = getSaveTimestamp(right) - getSaveTimestamp(left);
-                    if (timestampDifference !== 0) return timestampDifference;
+                    const freshnessDifference = compareSaveFreshness(right, left);
+                    if (freshnessDifference !== 0) return freshnessDifference;
                     if (isFutureSaveData(left) !== isFutureSaveData(right)) {
                         return isFutureSaveData(right) ? 1 : -1;
                     }
@@ -205,8 +235,8 @@ async function readSaveRecordWithFallback(key) {
     return [localData, fallbackData]
         .filter(value => typeof value === 'string')
         .sort((left, right) => {
-            const timestampDifference = getSaveTimestamp(right) - getSaveTimestamp(left);
-            if (timestampDifference !== 0) return timestampDifference;
+            const freshnessDifference = compareSaveFreshness(right, left);
+            if (freshnessDifference !== 0) return freshnessDifference;
             if (isFutureSaveData(left) !== isFutureSaveData(right)) {
                 return isFutureSaveData(right) ? 1 : -1;
             }
@@ -249,12 +279,11 @@ async function loadGameSaveWithFallback() {
     }
 
     const candidates = [
-        { data: localData, timestamp: getSaveTimestamp(localData) },
-        { data: fallbackData, timestamp: getSaveTimestamp(fallbackData) }
+        { data: localData },
+        { data: fallbackData }
     ].filter((candidate, index, list) =>
         candidate.data !== null && list.findIndex(item => item.data === candidate.data) === index
-    ).sort((left, right) => right.timestamp - left.timestamp);
-
+    ).sort((left, right) => compareSaveFreshness(right.data, left.data));
     if (!candidates.length) return loadGameSave(null);
     const futureSave = candidates.find(candidate => {
         try {
@@ -273,7 +302,8 @@ async function loadGameSaveWithFallback() {
         }
     });
     const newestSupportedSave = supportedCandidates[0];
-    if (futureSave && (!newestSupportedSave || futureSave.timestamp >= newestSupportedSave.timestamp)) {
+    if (futureSave && (!newestSupportedSave
+        || compareSaveFreshness(futureSave.data, newestSupportedSave.data) >= 0)) {
         loadGameSave(futureSave.data);
         return false;
     }
@@ -1468,6 +1498,7 @@ function buildSaveData() {
     const saveData = {
         saveVersion: SAVE_VERSION,
         savedAt: new Date().toISOString(),
+        saveSequence: getNextSaveSequence(),
         gold: player.gold,
 
         skin: player.skin,
@@ -1857,7 +1888,10 @@ function loadGameSave(dataOverride = undefined, options = {}) {
     completedDifficulties = Array.isArray(save.completedDifficulties)
         ? [...new Set(save.completedDifficulties.filter(value => typeof value === 'string' && Object.keys(DIFFICULTY_MODES).includes(value)))]
         : [];
-    buildMaxedStats = save.buildMaxedStats && typeof save.buildMaxedStats === 'object' && !Array.isArray(save.buildMaxedStats)
+    const hasBuildMaxedStats = save.buildMaxedStats
+        && typeof save.buildMaxedStats === 'object'
+        && !Array.isArray(save.buildMaxedStats);
+    buildMaxedStats = hasBuildMaxedStats
         ? save.buildMaxedStats
         : {};
     activatedLeverKeys = Array.isArray(save.activatedLeverKeys)
@@ -1892,8 +1926,11 @@ function loadGameSave(dataOverride = undefined, options = {}) {
     const playButton = document.getElementById('btn-continue');
     if (playButton) playButton.disabled = false;
     saveWritesAuthorized = true;
+    const legacyMaxedStatsMigrated = !hasBuildMaxedStats && migrateLegacyBuildMaxedStats();
     const maxedStatsReconciled = recordCurrentBuildMaxedStats();
-    if (saveWasMigrated || migratedMissionRewards || maxedStatsReconciled) saveGame(true);
+    if (saveWasMigrated || migratedMissionRewards || legacyMaxedStatsMigrated || maxedStatsReconciled) {
+        saveGame(true);
+    }
     // Réconciliation : marquer comme acheté tout produit déjà possédé mais
     // absent de purchasedProducts (ex. sauvegardes V1.0.0, artefacts obtenus
     // par choix de niveau, upgrades de caractéristiques).
@@ -1950,6 +1987,35 @@ function recordCurrentBuildMaxedStats() {
         buildMaxedStats[selectedBuild] = stats;
         updateGameCompletionDisplay();
     }
+    return changed;
+}
+
+function migrateLegacyBuildMaxedStats() {
+    const healthBonus = player._shopHealthBonus || 0;
+    const defenseBonus = player._shopDefenseBonus || 0;
+    const damageBonus = player._shopDamageBonus || 0;
+    const speedBonus = player._shopSpeedBonus || 0;
+    let changed = false;
+
+    for (const [buildId, build] of Object.entries(BUILD_DEFINITIONS)) {
+        const projectedStats = {
+            hp: Math.min(MAX_PLAYER_HP, Math.max(BASE_PLAYER_HP, Math.round(BASE_PLAYER_HP * build.hp + healthBonus))),
+            speed: Math.min(MAX_PLAYER_SPEED, Math.max(0.1, BASE_PLAYER_SPEED * build.speed + speedBonus)),
+            defense: Math.max(0.1, Math.min(MAX_PLAYER_DEFENSE, BASE_PLAYER_DEFENSE + build.defense + defenseBonus)),
+            damage: Math.max(1, Math.min(MAX_PLAYER_ATTACK_DAMAGE, BASE_PLAYER_ATTACK_DAMAGE * build.damage + damageBonus))
+        };
+        const maxedStats = {};
+        if (projectedStats.hp >= MAX_PLAYER_HP) maxedStats.hp = true;
+        if (projectedStats.speed >= MAX_PLAYER_SPEED) maxedStats.speed = true;
+        if (projectedStats.defense >= MAX_PLAYER_DEFENSE - 1e-9) maxedStats.defense = true;
+        if (projectedStats.damage >= MAX_PLAYER_ATTACK_DAMAGE) maxedStats.damage = true;
+        if (Object.keys(maxedStats).length) {
+            buildMaxedStats[buildId] = maxedStats;
+            changed = true;
+        }
+    }
+
+    if (changed) updateGameCompletionDisplay();
     return changed;
 }
 
