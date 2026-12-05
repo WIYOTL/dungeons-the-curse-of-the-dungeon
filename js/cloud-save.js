@@ -112,23 +112,29 @@
         if (!validateImportedSave(save)) {
             throw new Error(window.t('La sauvegarde cloud est invalide pour cette version du jeu ; la progression locale est conservée.'));
         }
-        let previousSave;
-        try {
-            previousSave = localStorage.getItem('dungeonsSave');
-        } catch (error) {
-            throw new Error(window.t('Impossible de protéger la sauvegarde locale avant le remplacement : ') + error.message);
+        const previousSave = await readSaveRecordWithFallback('dungeonsSave');
+        const cloudSaveData = JSON.stringify(save);
+        if (!await persistSaveRecord('dungeonsSave', cloudSaveData, { force: true })) {
+            throw new Error(window.t('Impossible d’écrire la sauvegarde cloud dans le stockage local ou IndexedDB.'));
         }
-        if (!writeSaveData(save)) throw new Error(window.t('Impossible d’écrire la sauvegarde cloud dans le stockage local.'));
         try {
-            if (!loadGameSave()) throw new Error(window.t('La sauvegarde cloud n’a pas pu être activée.'));
-            if (!saveGame(true)) throw new Error(window.t('La sauvegarde chargée n’a pas pu être confirmée localement.'));
+            if (!loadGameSave(cloudSaveData, { skipFallbackSaveSync: true })) {
+                throw new Error(window.t('La sauvegarde cloud n’a pas pu être activée.'));
+            }
+            if (!await saveGameAndWait(true)) {
+                throw new Error(window.t('La sauvegarde chargée n’a pas pu être confirmée localement.'));
+            }
         } catch (error) {
             try {
                 if (previousSave === null) {
                     resetGameData();
                 } else {
-                    localStorage.setItem('dungeonsSave', previousSave);
-                    if (!loadGameSave()) throw new Error(window.t('La sauvegarde locale restaurée ne peut pas être rechargée.'));
+                    if (!await persistSaveRecord('dungeonsSave', previousSave, { force: true })) {
+                        throw new Error(window.t('La sauvegarde locale restaurée n’a pas pu être persistée.'));
+                    }
+                    if (!loadGameSave(previousSave, { skipFallbackSaveSync: true })) {
+                        throw new Error(window.t('La sauvegarde locale restaurée ne peut pas être rechargée.'));
+                    }
                     renderOwnedSkins();
                     renderPhase3();
                 }

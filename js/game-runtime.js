@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.1.2';
+window.__DUNGEONS_BUILD = 'V1.1.3';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();
@@ -154,9 +154,12 @@ new MutationObserver(resizeMobileGameCanvas).observe(document.body, {
 window.addEventListener('resize', resizeMobileGameCanvas);
 
 function flushActiveGameSave() {
-    if (saveWritesAuthorized && !saveGame(true)) {
-        console.error(window.t('La progression active n’a pas pu être sauvegardée.'));
-    }
+    if (!saveWritesAuthorized) return;
+    saveGameAndWait(true).then(saved => {
+        if (!saved) console.error(window.t('La progression active n’a pas pu être sauvegardée.'));
+    }).catch(error => {
+        console.error(window.t('La progression active n’a pas pu être sauvegardée.'), error);
+    });
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -607,6 +610,123 @@ function validateGeneratedLevelLayout() {
     return { valid: true, reason: '' };
 }
 
+const DUNGEON_MASONRY_LAYOUTS = Object.freeze([
+    [
+        { x: 260, y: 250, w: 140, h: 20 },
+        { x: 500, y: 190, w: 20, h: 140 },
+        { x: 720, y: 330, w: 150, h: 20 },
+        { x: 960, y: 230, w: 20, h: 140 },
+        { x: 280, y: 520, w: 160, h: 20 },
+        { x: 540, y: 660, w: 20, h: 140 },
+        { x: 790, y: 590, w: 160, h: 20 },
+        { x: 1030, y: 720, w: 20, h: 130 },
+        { x: 1040, y: 380, w: 150, h: 20 }
+    ],
+    [
+        { x: 300, y: 390, w: 20, h: 150 },
+        { x: 480, y: 250, w: 160, h: 20 },
+        { x: 730, y: 230, w: 20, h: 140 },
+        { x: 900, y: 400, w: 150, h: 20 },
+        { x: 260, y: 700, w: 20, h: 140 },
+        { x: 500, y: 570, w: 160, h: 20 },
+        { x: 800, y: 760, w: 160, h: 20 },
+        { x: 1060, y: 620, w: 20, h: 140 },
+        { x: 1040, y: 260, w: 150, h: 20 }
+    ],
+    [
+        { x: 250, y: 430, w: 160, h: 20 },
+        { x: 450, y: 640, w: 20, h: 140 },
+        { x: 600, y: 220, w: 150, h: 20 },
+        { x: 820, y: 500, w: 20, h: 150 },
+        { x: 970, y: 300, w: 150, h: 20 },
+        { x: 700, y: 760, w: 150, h: 20 },
+        { x: 320, y: 250, w: 20, h: 140 },
+        { x: 1040, y: 700, w: 20, h: 130 },
+        { x: 1040, y: 450, w: 150, h: 20 }
+    ]
+]);
+
+function addInteriorDungeonWalls(worldIndex, levelIndex) {
+    const layoutIndex = (worldIndex * 7 + levelIndex) % DUNGEON_MASONRY_LAYOUTS.length;
+    const layout = DUNGEON_MASONRY_LAYOUTS[layoutIndex];
+    const secretRoom = getSecretRoomForLevel(worldIndex, levelIndex);
+    const secretEntrance = secretRoom && getSecretRoomEntrancePoint(secretRoom);
+    const secretAccessWasAvailable = !secretEntrance || hasWalkablePath(
+        { x: player.x, y: player.y },
+        secretEntrance
+    );
+    const navigationAnchors = [
+        { x: 300, y: 250 }, { x: 700, y: 250 }, { x: 1100, y: 250 },
+        { x: 300, y: 500 }, { x: 700, y: 500 }, { x: 1100, y: 500 },
+        { x: 300, y: 750 }, { x: 700, y: 750 }, { x: 1100, y: 750 }
+    ];
+    const reachableAnchors = navigationAnchors.filter(point =>
+        isLevelPointWalkable(point.x, point.y)
+        && hasWalkablePath({ x: player.x, y: player.y }, point)
+    );
+    let added = 0;
+    const minGap = 24;
+
+    for (let offset = 0; offset < layout.length && added < 5; offset++) {
+        const candidate = layout[(offset + levelIndex) % layout.length];
+        const left = candidate.x - minGap;
+        const top = candidate.y - minGap;
+        const right = candidate.x + candidate.w + minGap;
+        const bottom = candidate.y + candidate.h + minGap;
+        const overlapsWall = walls.some(wall =>
+            left < wall.x + wall.w && right > wall.x
+            && top < wall.y + wall.h && bottom > wall.y
+        );
+        if (overlapsWall) continue;
+
+        if (secretRoom) {
+            const roomClearance = 100;
+            const roomLeft = secretRoom.x - roomClearance;
+            const roomTop = secretRoom.y - roomClearance;
+            const roomRight = secretRoom.x + secretRoom.w + roomClearance;
+            const roomBottom = secretRoom.y + secretRoom.h + roomClearance;
+            if (left < roomRight && right > roomLeft && top < roomBottom && bottom > roomTop) continue;
+        }
+
+        if (checkCircleRectCollision(
+            player.x, player.y, 180,
+            candidate.x, candidate.y, candidate.w, candidate.h
+        )) continue;
+
+        const overlapsLevelElement = levelElements.some(element => {
+            if (element.type === 'trap' || element.type === 'lockedDoor') {
+                const elementX = element.type === 'lockedDoor' ? element.x - element.w / 2 : element.x;
+                const elementY = element.type === 'lockedDoor' ? element.y - element.h / 2 : element.y;
+                const elementW = element.w;
+                const elementH = element.h;
+                return left < elementX + elementW && right > elementX
+                    && top < elementY + elementH && bottom > elementY;
+            }
+            return Number.isFinite(element.radius) && checkCircleRectCollision(
+                element.x, element.y, element.radius + minGap,
+                candidate.x, candidate.y, candidate.w, candidate.h
+            );
+        });
+        if (overlapsLevelElement) continue;
+
+        walls.push({ ...candidate, kind: 'masonry' });
+        invalidateEnemyNavigation();
+        const connectedToStart = reachableAnchors.every(point =>
+            hasWalkablePath({ x: player.x, y: player.y }, point)
+        );
+        const secretStillReachable = !secretEntrance || !secretAccessWasAvailable || hasWalkablePath(
+            { x: player.x, y: player.y },
+            secretEntrance
+        );
+        if (!connectedToStart || !secretStillReachable) {
+            walls.pop();
+            invalidateEnemyNavigation();
+            continue;
+        }
+        added++;
+    }
+}
+
 const ENEMY_NAVIGATION_CELL_SIZE = 40;
 const ENEMY_NAVIGATION_DIRECTIONS = Object.freeze([
     [1, 0],
@@ -985,6 +1105,7 @@ function loadLevel(worldIdx, lvlIdx) {
     } else if (!level.isBoss) {
         levelElements.push({ type: 'lever', x: 720, y: 180, activated: false, radius: 15 });
     }
+    addInteriorDungeonWalls(worldIdx, lvlIdx);
     invalidateEnemyNavigation();
 
     exitDoor = generateDynamicPortalPosition(walls, player.x, player.y, 64, 88);
@@ -1646,6 +1767,7 @@ function update(frameScale = 1) {
                 }
                 if (activeChallenge === 'boss-rush') phase3Stats.bossRushWins++;
                 finishDailyChallenge('victory');
+                recordCompletedCampaignRun();
                 updateGameCompletionDisplay();
                 activeChallenge = null;
                 saveGame(true);
@@ -2685,26 +2807,35 @@ window.addEventListener('error', event => {
     }
 });
 
-runPhaseOneSelfTests();
-loadGameSave();
-syncOptionsControls();
-const startupPlayButton = document.getElementById('btn-continue');
-if (startupPlayButton) startupPlayButton.disabled = false;
+async function initializeGameRuntime() {
+    runPhaseOneSelfTests();
+    try {
+        await loadGameSaveWithFallback();
+    } catch (error) {
+        console.error('Impossible de restaurer la sauvegarde de secours au démarrage :', error);
+        loadGameSave();
+    }
+    syncOptionsControls();
+    const startupPlayButton = document.getElementById('btn-continue');
+    if (startupPlayButton) startupPlayButton.disabled = false;
 
-// Prepare le premier niveau sans le demarrer : le menu titre reste affiche.
-gameState = 'TITLE';
-leavePlayingState();
-const initialWorld = hasSavedProgress ? currentWorldIndex : 0;
-const initialLevel = hasSavedProgress ? currentLevelIndex : 0;
-if (!loadLevel(initialWorld, initialLevel)) {
-    loadLevel(0, 0);
+    // Prepare le premier niveau sans le demarrer : le menu titre reste affiche.
+    gameState = 'TITLE';
+    leavePlayingState();
+    const initialWorld = hasSavedProgress ? currentWorldIndex : 0;
+    const initialLevel = hasSavedProgress ? currentLevelIndex : 0;
+    if (!loadLevel(initialWorld, initialLevel)) {
+        loadLevel(0, 0);
+    }
+    showOverlay('title-screen');
+    startDailyChallengeFromUrl();
+
+    loop();
+    window.__dungeonsEngineReady = true;
+    window.dispatchEvent(new Event('dungeons:engine-ready'));
 }
-showOverlay('title-screen');
-startDailyChallengeFromUrl();
 
-loop();
-window.__dungeonsEngineReady = true;
-window.dispatchEvent(new Event('dungeons:engine-ready'));
+initializeGameRuntime();
 
 window.addEventListener('error', (e) => {
     console.error('Erreur non capturee:', e.error || e.message);

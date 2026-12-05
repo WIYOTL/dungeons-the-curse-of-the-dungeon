@@ -1061,16 +1061,21 @@ function recordDefeatedBoss(worldIndex) {
     const bossId = `world-${worldIndex + 1}-boss`;
     if (!defeatedBossIds.includes(bossId)) defeatedBossIds.push(bossId);
     updateMissionProgress('finished', defeatedBosses.length, 'set');
-    if (defeatedBosses.length === worldsData.length) {
-        if (!completedBuilds.includes(selectedBuild)) {
-            completedBuilds.push(selectedBuild);
-        }
-        if (!completedDifficulties.includes(difficultyMode)) {
-            completedDifficulties.push(difficultyMode);
-        }
-        updateGameCompletionDisplay();
-    }
     return true;
+}
+
+function recordCompletedCampaignRun() {
+    let changed = false;
+    if (BUILD_DEFINITIONS[selectedBuild] && !completedBuilds.includes(selectedBuild)) {
+        completedBuilds.push(selectedBuild);
+        changed = true;
+    }
+    if (DIFFICULTY_MODES[difficultyMode] && !completedDifficulties.includes(difficultyMode)) {
+        completedDifficulties.push(difficultyMode);
+        changed = true;
+    }
+    if (changed) updateGameCompletionDisplay();
+    return changed;
 }
 
 function updateCollectionMissions() {
@@ -1436,10 +1441,17 @@ function hideAllOverlays() {
 
 function resetGameData() {
     playTimeRemainder = 0;
+    cancelPendingGameSave();
     try {
         localStorage.removeItem("dungeonsSave");
     } catch (error) {
         console.warn("Impossible de réinitialiser le stockage :", error);
+    }
+    if (window.indexedDB) {
+        deleteFallbackSaveRecord().catch(error => {
+            console.error('Impossible de supprimer la sauvegarde de secours IndexedDB :', error);
+            showNotification(window.t('La sauvegarde locale a été réinitialisée, mais sa copie de secours n’a pas pu être supprimée.'));
+        });
     }
     hasSavedProgress = false;
     completedBuilds = [];
@@ -1623,14 +1635,18 @@ function updateFpsVisibility() {
     if (fpsCounter) fpsCounter.classList.toggle('visible', settings.showFps);
 }
 
-function saveFromOptions() {
+async function saveFromOptions() {
     authorizeFreshRunSave();
-    if (saveSettings() && saveGame(true)) {
+    const settingsSaved = saveSettings();
+    const gameSaved = await saveGameAndWait(true);
+    if (!settingsSaved && gameSaved) {
+        console.warn('Les réglages n’ont pas pu être enregistrés séparément ; ils restent inclus dans la sauvegarde de la partie.');
+    }
+    if (gameSaved) {
         updateMissionByEvent('save');
-        saveGame(true);
-        showNotification(window.t('Sauvegarde effectuée !'));
-    } else {
-        showNotification(window.t('Impossible de sauvegarder : stockage indisponible (mode privé ?).'));
+        if (await saveGameAndWait(true)) {
+            showNotification(window.t('Sauvegarde effectuée !'));
+        }
     }
 }
 

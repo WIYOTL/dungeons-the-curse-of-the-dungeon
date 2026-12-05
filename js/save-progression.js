@@ -1,5 +1,302 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.1.2';
+window.__DUNGEONS_SAVE_BUILD = 'V1.1.3';
 let saveWritesAuthorized = false;
+const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
+const FALLBACK_SAVE_STORE = 'records';
+let fallbackSaveDatabase = null;
+let fallbackSaveQueue = Promise.resolve();
+let latestSaveCompletion = Promise.resolve(false);
+let saveFailureNotified = false;
+let fallbackSaveFailureNotified = false;
+
+function openFallbackSaveDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error('IndexedDB indisponible.'));
+    if (!fallbackSaveDatabase) {
+        const openingDatabase = new Promise((resolve, reject) => {
+            const request = window.indexedDB.open(FALLBACK_SAVE_DB, 1);
+            let openFailed = false;
+            request.onupgradeneeded = () => {
+                const database = request.result;
+                if (!database.objectStoreNames.contains(FALLBACK_SAVE_STORE)) {
+                    database.createObjectStore(FALLBACK_SAVE_STORE, { keyPath: 'key' });
+                }
+            };
+            request.onsuccess = () => {
+                const database = request.result;
+                if (openFailed) {
+                    database.close();
+                    return;
+                }
+                database.onversionchange = () => {
+                    database.close();
+                    if (fallbackSaveDatabase === openingDatabase) fallbackSaveDatabase = null;
+                };
+                database.onclose = () => {
+                    if (fallbackSaveDatabase === openingDatabase) fallbackSaveDatabase = null;
+                };
+                resolve(database);
+            };
+            request.onerror = () => {
+                openFailed = true;
+                reject(request.error || new Error('Impossible d’ouvrir IndexedDB.'));
+            };
+            request.onblocked = () => {
+                openFailed = true;
+                reject(new Error('L’ouverture de la base IndexedDB est bloquée.'));
+            };
+        });
+        fallbackSaveDatabase = openingDatabase;
+        openingDatabase.catch(() => {
+            if (fallbackSaveDatabase === openingDatabase) fallbackSaveDatabase = null;
+        });
+    }
+    return fallbackSaveDatabase;
+}
+
+function getSaveSchemaVersion(data) {
+    if (typeof data !== 'string') return 0;
+    try {
+        const save = JSON.parse(data);
+        return Number.isInteger(save.saveVersion) ? save.saveVersion : 1;
+    } catch (error) {
+        return 0;
+    }
+}
+
+function isFutureSaveData(data) {
+    return getSaveSchemaVersion(data) > SAVE_VERSION;
+}
+
+function shouldKeepExistingSave(existingData, incomingData) {
+    if (typeof existingData !== 'string' || existingData === incomingData) return false;
+    const existingTimestamp = getSaveTimestamp(existingData);
+    const incomingTimestamp = getSaveTimestamp(incomingData);
+    if (isFutureSaveData(existingData) && !isFutureSaveData(incomingData)) {
+        return existingTimestamp >= incomingTimestamp;
+    }
+    return existingTimestamp > incomingTimestamp;
+}
+
+function preserveFutureSaveData(key, data) {
+    const recoveryKey = `${key}FutureRecovery-${getSaveTimestamp(data)}`;
+    try {
+        localStorage.setItem(recoveryKey, data);
+        return true;
+    } catch (error) {
+        console.warn('Impossible de conserver une copie locale du schéma futur :', error);
+        return false;
+    }
+}
+
+function writeFallbackSaveRecord(key, data, { force = false } = {}) {
+    return openFallbackSaveDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readwrite');
+        const store = transaction.objectStore(FALLBACK_SAVE_STORE);
+        const request = store.get(key);
+        let result = { saved: false, data: null, localSaved: false };
+        request.onsuccess = () => {
+            const existingData = typeof request.result?.data === 'string' ? request.result.data : null;
+            let localData = null;
+            try {
+                localData = localStorage.getItem(key);
+            } catch (error) {
+                console.warn('Impossible de lire la sauvegarde locale pendant sa synchronisation :', error);
+            }
+            const currentData = [existingData, localData]
+                .filter(value => typeof value === 'string')
+                .sort((left, right) => {
+                    const timestampDifference = getSaveTimestamp(right) - getSaveTimestamp(left);
+                    if (timestampDifference !== 0) return timestampDifference;
+                    if (isFutureSaveData(left) !== isFutureSaveData(right)) {
+                        return isFutureSaveData(right) ? 1 : -1;
+                    }
+                    return 0;
+                })[0] || null;
+
+            if (!force && currentData && shouldKeepExistingSave(currentData, data)) {
+                result = { saved: false, data: currentData, localSaved: false };
+                if (currentData !== existingData) store.put({ key, data: currentData });
+                if (currentData !== localData) {
+                    try {
+                        localStorage.setItem(key, currentData);
+                        result.localSaved = true;
+                    } catch (error) {
+                        console.warn('Impossible de synchroniser la sauvegarde locale :', error);
+                    }
+                }
+                return;
+            }
+
+            const futureData = [existingData, localData].find(value =>
+                typeof value === 'string' && isFutureSaveData(value) && !isFutureSaveData(data)
+            );
+            if (futureData) {
+                const recoveryKey = `${key}FutureRecovery-${getSaveTimestamp(futureData)}`;
+                store.put({ key: recoveryKey, data: futureData });
+                try {
+                    localStorage.setItem(recoveryKey, futureData);
+                } catch (error) {
+                    console.warn('La copie IndexedDB du schéma futur est conservée, mais pas sa copie locale :', error);
+                }
+            }
+            try {
+                localStorage.setItem(key, data);
+                result.localSaved = true;
+            } catch (error) {
+                console.warn('Impossible d’écrire la sauvegarde locale ; IndexedDB reste utilisée :', error);
+            }
+            store.put({ key, data });
+            result = { ...result, saved: true, data };
+        };
+        request.onerror = () => {
+            transaction.abort();
+            reject(request.error || new Error('Lecture IndexedDB impossible avant écriture.'));
+        };
+        transaction.oncomplete = () => resolve(result);
+        transaction.onerror = () => reject(transaction.error || new Error('Écriture IndexedDB impossible.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Écriture IndexedDB annulée.'));
+    }));
+}
+
+function enqueueFallbackSaveWrite(key, data, options) {
+    const operation = fallbackSaveQueue.then(() => writeFallbackSaveRecord(key, data, options));
+    fallbackSaveQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+}
+
+async function persistSaveRecord(key, data, options = {}) {
+    const localData = readSaveData(key);
+    let localSaved = false;
+    const localCanBeReplaced = options.force || !localData || !shouldKeepExistingSave(localData, data);
+    const futureCopyAvailable = !localData || !isFutureSaveData(localData) || isFutureSaveData(data)
+        || preserveFutureSaveData(key, localData);
+    if (localCanBeReplaced && futureCopyAvailable) {
+        try {
+            localStorage.setItem(key, data);
+            localSaved = true;
+        } catch (error) {
+            console.warn('Impossible d’écrire immédiatement la sauvegarde locale :', error);
+        }
+    }
+
+    try {
+        const result = await enqueueFallbackSaveWrite(key, data, options);
+        if (result.saved) fallbackSaveFailureNotified = false;
+        return result.saved;
+    } catch (error) {
+        console.warn('Écriture IndexedDB indisponible ; tentative de sauvegarde locale :', error);
+        if (localSaved && !fallbackSaveFailureNotified) {
+            console.error('La sauvegarde locale est à jour, mais sa copie de secours IndexedDB a échoué.', error);
+            showNotification(window.t('Sauvegarde principale effectuée, mais la copie de secours n’a pas pu être actualisée. Vérifiez le stockage du navigateur.'), 6000);
+            fallbackSaveFailureNotified = true;
+        }
+    }
+
+    return localSaved;
+}
+
+async function readSaveRecordWithFallback(key) {
+    const localData = readSaveData(key);
+    let fallbackData = null;
+    try {
+        fallbackData = await readFallbackSaveRecord(key);
+    } catch (error) {
+        console.warn(`Impossible de lire le slot ${key} depuis IndexedDB :`, error);
+    }
+    return [localData, fallbackData]
+        .filter(value => typeof value === 'string')
+        .sort((left, right) => {
+            const timestampDifference = getSaveTimestamp(right) - getSaveTimestamp(left);
+            if (timestampDifference !== 0) return timestampDifference;
+            if (isFutureSaveData(left) !== isFutureSaveData(right)) {
+                return isFutureSaveData(right) ? 1 : -1;
+            }
+            return 0;
+        })[0] || null;
+}
+
+function readFallbackSaveRecord(key = 'dungeonsSave') {
+    return openFallbackSaveDatabase().then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readonly');
+        const request = transaction.objectStore(FALLBACK_SAVE_STORE).get(key);
+        request.onsuccess = () => resolve(typeof request.result?.data === 'string' ? request.result.data : null);
+        request.onerror = () => reject(request.error || new Error('Lecture IndexedDB impossible.'));
+    }));
+}
+
+function deleteFallbackSaveRecord(key = 'dungeonsSave') {
+    const operation = fallbackSaveQueue.then(() => openFallbackSaveDatabase()).then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readwrite');
+        transaction.objectStore(FALLBACK_SAVE_STORE).delete(key);
+        transaction.oncomplete = () => resolve(true);
+        transaction.onerror = () => reject(transaction.error || new Error('Suppression IndexedDB impossible.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Suppression IndexedDB annulée.'));
+    }));
+    fallbackSaveQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+}
+
+function saveStorageFailureMessage() {
+    showNotification(window.t('Impossible de sauvegarder : le stockage du navigateur est indisponible ou saturé. Vérifiez le mode privé et l’espace disponible.'));
+}
+
+async function loadGameSaveWithFallback() {
+    const localData = readSaveData();
+    let fallbackData = null;
+    try {
+        fallbackData = await readFallbackSaveRecord();
+    } catch (error) {
+        console.warn('Impossible de lire la sauvegarde de secours IndexedDB :', error);
+    }
+
+    const candidates = [
+        { data: localData, timestamp: getSaveTimestamp(localData) },
+        { data: fallbackData, timestamp: getSaveTimestamp(fallbackData) }
+    ].filter((candidate, index, list) =>
+        candidate.data !== null && list.findIndex(item => item.data === candidate.data) === index
+    ).sort((left, right) => right.timestamp - left.timestamp);
+
+    if (!candidates.length) return loadGameSave(null);
+    const futureSave = candidates.find(candidate => {
+        try {
+            const save = JSON.parse(candidate.data);
+            return Number.isInteger(save.saveVersion) && save.saveVersion > SAVE_VERSION;
+        } catch (error) {
+            return false;
+        }
+    });
+    const supportedCandidates = candidates.filter(candidate => {
+        try {
+            const save = JSON.parse(candidate.data);
+            return validateImportedSave(save);
+        } catch (error) {
+            return false;
+        }
+    });
+    const newestSupportedSave = supportedCandidates[0];
+    if (futureSave && (!newestSupportedSave || futureSave.timestamp >= newestSupportedSave.timestamp)) {
+        loadGameSave(futureSave.data);
+        return false;
+    }
+
+    for (const candidate of supportedCandidates) {
+        if (loadGameSave(candidate.data, { skipFallbackSaveSync: Boolean(futureSave) })) {
+            await fallbackSaveQueue;
+            return true;
+        }
+    }
+    return false;
+}
+
+function getSaveTimestamp(data) {
+    if (typeof data !== 'string') return -1;
+    try {
+        const timestamp = Date.parse(JSON.parse(data).savedAt);
+        return Number.isFinite(timestamp) ? timestamp : -1;
+    } catch (error) {
+        return -1;
+    }
+}
+
 function getPersistedLeversCount() {
     try {
         const raw = localStorage.getItem('dungeonsSave');
@@ -737,20 +1034,21 @@ function normalizePhase3Data(save) {
         return valid;
     }
 
-    function saveToSlot() {
+    async function saveToSlot() {
         const slot = document.getElementById('save-slot-select').value;
         const key = `dungeonsSaveSlot${slot}`;
         const save = buildSaveData();
-        if (!writeSaveData(save, key) || readSaveData(key) !== JSON.stringify(save)) {
+        const serialized = JSON.stringify(save);
+        if (!await persistSaveRecord(key, serialized, { force: true })) {
             showNotification(window.t('Échec de l’enregistrement du slot ') + (Number(slot) + 1) + window.t('. Vérifiez que le stockage est disponible.'));
             return false;
         }
         showNotification(window.t('Slot ') + (Number(slot) + 1) + window.t(' enregistré.'));
         return true;
     }
-    function loadFromSlot() {
+    async function loadFromSlot() {
         const slot = document.getElementById('save-slot-select').value;
-        const data = readSaveData(`dungeonsSaveSlot${slot}`);
+        const data = await readSaveRecordWithFallback(`dungeonsSaveSlot${slot}`);
         if (!data) {
             showNotification(window.t('Slot vide.'));
             return false;
@@ -768,12 +1066,14 @@ function normalizePhase3Data(save) {
             return false;
         }
 
-        const previousSave = readSaveData();
+        const previousSave = await readSaveRecordWithFallback('dungeonsSave');
         let saveReplaced = false;
         try {
-            localStorage.setItem('dungeonsSave', data);
+            if (!await persistSaveRecord('dungeonsSave', data, { force: true })) {
+                throw new Error('La sauvegarde du slot n’a pas pu être enregistrée dans le stockage disponible.');
+            }
             saveReplaced = true;
-            const loaded = loadGameSave();
+            const loaded = loadGameSave(data, { skipFallbackSaveSync: true });
             if (!loaded) throw new Error('La sauvegarde n’a pas pu être restaurée.');
             updateMenuStats();
             renderOwnedSkins();
@@ -785,9 +1085,13 @@ function normalizePhase3Data(save) {
         } catch (error) {
             if (saveReplaced) {
                 try {
-                    if (previousSave === null) localStorage.removeItem('dungeonsSave');
-                    else localStorage.setItem('dungeonsSave', previousSave);
-                    loadGameSave();
+                    if (previousSave === null) {
+                        localStorage.removeItem('dungeonsSave');
+                        await deleteFallbackSaveRecord('dungeonsSave');
+                    } else {
+                        await persistSaveRecord('dungeonsSave', previousSave, { force: true });
+                        loadGameSave(previousSave, { skipFallbackSaveSync: true });
+                    }
                     renderPhase3();
                 } catch (restoreError) {
                     console.error('Impossible de restaurer la sauvegarde principale après échec du chargement du slot :', restoreError);
@@ -799,7 +1103,44 @@ function normalizePhase3Data(save) {
             return false;
         }
     }
-    function exportSaveJson() { const blob = new Blob([JSON.stringify(buildSaveData(), null, 2)], { type: 'application/json' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `dungeons-save-v${SAVE_VERSION}.json`; link.click(); URL.revokeObjectURL(link.href); }
+    async function exportSaveJson() {
+        const fileName = `dungeons-save-v${SAVE_VERSION}.json`;
+        const saveJson = JSON.stringify(buildSaveData(), null, 2);
+        if (typeof File === 'function' && typeof navigator.share === 'function') {
+            const file = new File([saveJson], fileName, { type: 'application/json' });
+            if (navigator.canShare?.({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file], title: window.t('Sauvegarde Dungeons') });
+                    return;
+                } catch (error) {
+                    if (error.name === 'AbortError') return;
+                    console.warn('Le partage de la sauvegarde a échoué ; tentative de téléchargement :', error);
+                }
+            }
+        }
+
+        const blob = new Blob([saveJson], { type: 'application/json' });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = fileName;
+        link.hidden = true;
+        document.body.appendChild(link);
+        try {
+            link.click();
+            showNotification(window.t('Export de sauvegarde lancé.'), 3500);
+        } catch (error) {
+            URL.revokeObjectURL(objectUrl);
+            link.remove();
+            console.error('Impossible de lancer le téléchargement de la sauvegarde :', error);
+            showNotification(window.t('Impossible d’exporter la sauvegarde.'));
+            return;
+        }
+        window.setTimeout(() => {
+            URL.revokeObjectURL(objectUrl);
+            link.remove();
+        }, 60_000);
+    }
     function validateImportedSave(save) {
         if (!save || typeof save !== 'object' || Array.isArray(save)) return false;
         const version = save.saveVersion === undefined ? 1 : save.saveVersion;
@@ -1033,9 +1374,9 @@ function normalizePhase3Data(save) {
             const file = input.files && input.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
+            reader.onload = async () => {
                 let saveWritten = false;
-                const previousSave = readSaveData();
+                const previousSave = await readSaveRecordWithFallback('dungeonsSave');
                 try {
                     const parsed = JSON.parse(reader.result);
                     console.log('[Import] JSON parsé, validation en cours...');
@@ -1046,13 +1387,16 @@ function normalizePhase3Data(save) {
                     }
                     console.log('[Import] Validation réussie, écriture dans le stockage...');
                     parsed.hasSavedProgress = true;
-                    if (!writeSaveData(parsed)) throw new Error('Impossible d’écrire dans le stockage local.');
+                    const serialized = JSON.stringify(parsed);
+                    if (!await persistSaveRecord('dungeonsSave', serialized, { force: true })) {
+                        throw new Error('Impossible d’écrire dans le stockage local ou IndexedDB.');
+                    }
                     saveWritten = true;
                     console.log('[Import] Écriture réussie, chargement de la sauvegarde...');
-                    const loaded = loadGameSave();
+                    const loaded = loadGameSave(serialized, { skipFallbackSaveSync: true });
                     console.log('[Import] Résultat de loadGameSave :', loaded);
                     if (!loaded) throw new Error('La sauvegarde n’a pas pu être restaurée.');
-                    if (!saveGame(true)) throw new Error('Impossible de confirmer la sauvegarde.');
+                    if (!await saveGameAndWait(true)) throw new Error('Impossible de confirmer la sauvegarde.');
                     renderOwnedSkins();
                     renderPhase3();
                     updateShopCards();
@@ -1062,9 +1406,13 @@ function normalizePhase3Data(save) {
                 } catch (error) {
                     if (saveWritten) {
                         try {
-                            if (previousSave === null) localStorage.removeItem('dungeonsSave');
-                            else localStorage.setItem('dungeonsSave', previousSave);
-                            loadGameSave();
+                            if (previousSave === null) {
+                                localStorage.removeItem('dungeonsSave');
+                                await deleteFallbackSaveRecord('dungeonsSave');
+                            } else {
+                                await persistSaveRecord('dungeonsSave', previousSave, { force: true });
+                                loadGameSave(previousSave, { skipFallbackSaveSync: true });
+                            }
                             renderOwnedSkins();
                             renderPhase3();
                         } catch (restoreError) {
@@ -1108,6 +1456,12 @@ function loadSettings() {
 
 let saveTimer = null;
 let savePending = false;
+
+function cancelPendingGameSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    savePending = false;
+}
 
 function buildSaveData() {
     const saveData = {
@@ -1190,12 +1544,31 @@ function buildSaveData() {
 
 function saveGameNow() {
     if (!saveWritesAuthorized) return false;
-    const result = writeSaveData(buildSaveData());
-    if (result) {
-        savePending = false;
-        lastAutoSave = performance.now();
-    }
-    return result;
+    const saveData = buildSaveData();
+    const serialized = JSON.stringify(saveData);
+    latestSaveCompletion = persistSaveRecord('dungeonsSave', serialized).then(saved => {
+        if (saved) {
+            savePending = false;
+            lastAutoSave = performance.now();
+            saveFailureNotified = false;
+            return true;
+        }
+        savePending = true;
+        if (!saveFailureNotified) {
+            saveStorageFailureMessage();
+            saveFailureNotified = true;
+        }
+        return false;
+    }).catch(error => {
+        console.error('Échec de la sauvegarde persistante :', error);
+        savePending = true;
+        if (!saveFailureNotified) {
+            saveStorageFailureMessage();
+            saveFailureNotified = true;
+        }
+        return false;
+    });
+    return true;
 }
 
 function saveGame(force = false) {
@@ -1217,6 +1590,19 @@ function saveGame(force = false) {
     return true;
 }
 
+async function saveGameAndWait(force = true) {
+    if (!saveGame(force)) {
+        if (!saveFailureNotified) {
+            saveStorageFailureMessage();
+            saveFailureNotified = true;
+        }
+        return false;
+    }
+    const saved = await latestSaveCompletion;
+    if (saved) saveFailureNotified = false;
+    return saved;
+}
+
 function authorizeFreshRunSave() {
     if (saveWritesAuthorized) return true;
     try {
@@ -1227,6 +1613,10 @@ function authorizeFreshRunSave() {
         return true;
     } catch (error) {
         console.warn('Impossible de vérifier le stockage avant le démarrage de la partie :', error);
+        if (window.indexedDB) {
+            saveWritesAuthorized = true;
+            return true;
+        }
     }
     return false;
 }
@@ -1240,12 +1630,12 @@ function migrateSaveData(save) {
     return version < SAVE_VERSION;
 }
 
-function loadGameSave() {
+function loadGameSave(dataOverride = undefined, options = {}) {
     saveWritesAuthorized = false;
     loadSettings();
     // Autoriser l'écriture si le stockage fonctionne, même si le chargement échoue
     authorizeFreshRunSave();
-    const data = readSaveData();
+    const data = dataOverride === undefined ? readSaveData() : dataOverride;
     if (data === null) {
         applyBuildStats();
         return false;
@@ -1255,6 +1645,7 @@ function loadGameSave() {
     try {
         save = JSON.parse(data);
     } catch (error) {
+        saveWritesAuthorized = false;
         const recoveryKey = preserveSaveRecoveryCopy(data, 'JSON invalide');
         showNotification(recoveryKey
             ? window.t('Sauvegarde illisible. Copie conservée sous ') + recoveryKey + window.t(' ; aucun écrasement effectué.')
@@ -1263,6 +1654,7 @@ function loadGameSave() {
         return false;
     }
     if (!save || typeof save !== 'object' || Array.isArray(save)) {
+        saveWritesAuthorized = false;
         const recoveryKey = preserveSaveRecoveryCopy(data, 'format de sauvegarde inattendu');
         showNotification(recoveryKey
             ? window.t('Sauvegarde invalide. Copie conservée sous ') + recoveryKey + window.t(' ; aucun écrasement effectué.')
@@ -1271,6 +1663,7 @@ function loadGameSave() {
         return false;
     }
     if (Number.isInteger(save.saveVersion) && save.saveVersion > SAVE_VERSION) {
+        saveWritesAuthorized = false;
         const recoveryKey = preserveSaveRecoveryCopy(data, `version ${save.saveVersion} plus récente que ${SAVE_VERSION}`);
         showNotification(recoveryKey
             ? window.t('Sauvegarde v') + save.saveVersion + window.t(' non prise en charge. Copie conservée sous ') + recoveryKey + window.t(' ; mise à jour requise.')
@@ -1279,12 +1672,18 @@ function loadGameSave() {
         return false;
     }
     if (!validateImportedSave(save)) {
+        saveWritesAuthorized = false;
         const recoveryKey = preserveSaveRecoveryCopy(data, 'validation de sauvegarde échouée');
         showNotification(recoveryKey
             ? window.t('Sauvegarde invalide. Copie conservée sous ') + recoveryKey + window.t(' ; aucun écrasement effectué.')
             : window.t('Sauvegarde invalide. Écriture bloquée, mais la copie locale de récupération a échoué.'));
         console.error('Sauvegarde invalide : validation échouée. Sauvegarde d’origine conservée.');
         return false;
+    }
+    if (!options.skipFallbackSaveSync) {
+        enqueueFallbackSaveWrite('dungeonsSave', data).catch(error => {
+            console.warn('La copie de secours IndexedDB n’a pas pu être actualisée :', error);
+        });
     }
     normalizePhase3Data(save);
     newGamePlusLevel = Number.isSafeInteger(save.newGamePlusLevel) ? Math.max(0, save.newGamePlusLevel) : 0;

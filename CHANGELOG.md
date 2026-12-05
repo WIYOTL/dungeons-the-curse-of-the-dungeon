@@ -1,5 +1,28 @@
 # Changelog
 
+## V1.1.3 — 4 décembre 2026
+
+
+### Corrections
+- Rechargement automatique fiabilisé lors d’une mise à jour du service worker, sans marqueur persistant qui bloque les mises à jour suivantes
+- Nettoyage du cache isolé aux anciens caches `dungeons-shell-*` de Dungeons
+- Zoom navigateur restauré pour l’accessibilité ; les gestes de zoom accidentel restent bloqués uniquement pendant la partie
+- Enregistrement manuel de la partie indépendant de l’écriture séparée des réglages ; message d’erreur précisant les causes possibles (stockage inaccessible ou saturé)
+- Copie de secours automatique dans IndexedDB et restauration au démarrage lorsque localStorage est inaccessible ; une sauvegarde de schéma plus récent n’est jamais remplacée par une version antérieure
+- Flush de sauvegarde lancé dès que l’onglet passe en arrière-plan ou se ferme : écriture locale immédiate si disponible et attente de confirmation IndexedDB lorsque le navigateur laisse terminer la transaction
+- Sauvegardes de slots, imports JSON et chargements cloud persistés via localStorage et IndexedDB, avec lecture des slots depuis IndexedDB lorsque localStorage est bloqué
+- Écritures concurrentes entre onglets arbitrées par transaction IndexedDB ; une sauvegarde plus ancienne ne remplace pas une progression plus récente
+- Une sauvegarde de schéma futur plus ancienne est conservée comme copie de récupération sans empêcher le chargement et l’enregistrement d’une sauvegarde valide plus récente
+- Connexion IndexedDB rouverte après fermeture ou changement de version au lieu de réutiliser une référence fermée
+- Avertissement visible lorsque la sauvegarde principale réussit mais que la copie de secours IndexedDB ne peut pas être actualisée
+- Export JSON mobile utilisant la feuille de partage native lorsqu’elle est disponible ; sinon, l’URL Blob reste valide assez longtemps pour le téléchargement
+- Complétion des builds et des difficultés désormais enregistrée à chaque victoire de campagne, même après la défaite de tous les boss dans une précédente partie
+- Progression 100 % vérifiée avec une sauvegarde entièrement complétée en affichage bureau et mobile
+- Murets intérieurs ajoutés de façon déterministe à chaque niveau pour renforcer l’ambiance de donjon et de labyrinthe, sans ajouter de monstres ; placement contrôlé pour préserver les chemins accessibles, les salles secrètes et les spawns
+- Tests e2e couvrant les 21 niveaux, le nombre de monstres inchangé, la navigation et les collisions des murets avec le joueur et les ennemis
+- Réinitialisation synchronisée avec la copie IndexedDB : les sauvegardes différées sont annulées et l’ancienne progression ne peut pas réapparaître
+- Version mise à jour dans l’interface et les métadonnées ; tests de non-régression ajoutés pour les mises à jour successives, l’isolation des caches, le zoom et les leviers tactiles
+
 ## V1.1.2 — 25 novembre 2026
 
 ### Ajout
@@ -8,35 +31,26 @@
 - Compteur de leviers fiabilisé : suivi par clé unique `w{monde}-l{niveau}` persistée dans la sauvegarde — le compteur se reconstruit automatiquement depuis ces clés s'il est perdu (`max(compteur, clés)`), est sauvegardé immédiatement à chaque activation (plus aucune fenêtre de perte en cas de mort/quit/crash), et rejouer un niveau à levier ne le gonfle plus (comptage de leviers uniques)
 - Sauvegarde du levier désormais immédiate (`saveGame(true)`, sans le debounce de 400 ms) à l'activation — sur mobile, quitter/verrouiller l'écran pendant la fenêtre du debounce perdait le levier qui venait d'être activé (compteur 0/10 au relancement alors que la notification s'était affichée)
 - Affichage auto-réparé du compteur de leviers : le panneau « Progression & Défis » prend le max entre le compteur en mémoire et celui persisté dans la sauvegarde (`dungeonsSave`) — même si l'état en mémoire est perdu, l'affichage reflète la sauvegarde
-- Pied de page diagnostique étendu : « Version 1.1.2 · build … · save … · storage OK/FAIL · saved levers N » — en un coup d'œil sur téléphone : fichiers JS à jour (build + save), écriture du stockage fonctionnelle (storage), nombre de leviers réellement persistés (saved levers) ; marqueurs non traduits volontairement (diagnostic neutre) ; cache service worker passé à `dungeons-shell-v7`
-- Diagnostics « vieux JS en cache » : marqueur de build `window.__DUNGEONS_BUILD = '1.1.2-build6-levers'` affiché au pied de l'écran titre (« Version 1.1.2 · build … ») — si ce libellé est absent sur un téléphone, c'est la preuve visuelle que le JS exécuté est périmé (cache Safari/service worker) et non un bug du jeu ; cache du service worker passé à `dungeons-shell-v6` pour pousser ces changements aux appareils déjà venus
 - Buffer de tap sur les contrôles tactiles (joystick, boutons d'action) : sur mobile, un tap très court peut durer moins d'une frame et être raté par la boucle de jeu — tout appui est désormais maintenu au minimum 100 ms (release différé avec annulation au ré-appui), l'activation des leviers via le bouton AGIR devient fiable sur iPhone
 
 ### Correction
-- Pied de page simplifié : affichage « Version V1.1.2 » uniquement — les marqueurs diagnostiques « · build … · save … · storage … · saved levers N » sont retirés (désormais inutiles grâce au service worker en réseau-d'abord et au rechargement automatique) ; version affichée « V1.1.2 » partout (titre de page, écran titre, README FR/EN, marqueurs internes)
-- Compteur de leviers toujours à 0/10 sur iPhone déjà venu : le service worker servait les scripts en cache-first sans revalidation — même après déploiement du nouveau code, l'iPhone continuait d'exécuter l'ancien `js/save-progression.js` (le pied de page diagnostique n'affichait que « Version 1.1.2 », sans marqueur de build). Le fetch des assets passe en réseau-d'abord avec cache en secours hors ligne (chaque réponse réseau rafraîchit le cache), cache bumpé à `dungeons-shell-v8`, script du SW exclu du cache HTTP (`updateViaCache: 'none'`), vérification de mise à jour au chargement, et rechargement automatique unique quand un nouveau SW prend le contrôle (garde-fou anti-boucle via `sessionStorage`). Vérifié par simulation WebKit (moteur Safari) : vieux JS en cache → déploiement sans bump → nouveau code servi au rechargement, cache de secours alimenté ; tests leviers (tap AGIR mobile, affichage 0/10, plafond, EN) et 14 e2e passants
+- Le compteur de leviers s’affiche et se restaure correctement sur iPhone après rechargement ; les assets sont servis réseau d’abord avec le cache comme secours hors ligne
 - Serveur de test local : `python3 -m http.server` n'envoyait aucun en-tête `Cache-Control` — Safari iPhone pouvait servir des scripts périmés depuis son cache heuristique (d'où « ligne leviers toujours absente » en test local malgré le code à jour). `Serveur-Test-Iphone.command` remplace le serveur par un équivalent avec `Cache-Control: no-cache, no-store, must-revalidate` ; si une ancienne version persiste, fermer l'onglet Safari puis rouvrir l'URL
-- Mises à jour invisibles sur iPhone/Android : le service worker servait les scripts en cache-first sans revalidation et `CACHE_NAME` était resté à `dungeons-shell-v4` — les téléphones continuaient d'exécuter l'ancien `js/save-progression.js` (ligne leviers absente) et l'ancien correctif anti-zoom. Cache passé à `dungeons-shell-v5` : à la prochaine visite, le nouveau service worker recache tous les assets depuis le réseau et purge le cache v4 (vérifié par simulation : ancien SW v4 en cache → bump → nouveau code servi). Après publication, fermer puis rouvrir la page/PWA suffit ; en cas de doute, recharger une seconde fois
-- Zoom tactile accidentel en partie (iPhone/Android) : appuyer sur les contrôles (joystick, boutons d'action) déclenchait fréquemment un zoom de la page qui rendait la partie injouable. Triple correction — meta viewport durcie (`maximum-scale=1.0, user-scalable=no`, ôte le zoom double-tap Android) ; `touch-action: none` sur le canvas et son conteneur et `touch-action: manipulation` sur l'HUD/boutons en partie (supprime le zoom double-tap là où l'utilisateur joue) ; blocage des gestes `gesturestart`/`gesturechange` iOS en pleine partie uniquement (les menus restent zoomables pour l'accessibilité). Durcissement : `gestureend` également bloqué, pincement à deux doigts (`touchmove` multi-touch) bloqué, double-tap (`dblclick`) et zoom Ctrl+molette bloqués en pleine partie, sélection de texte et appel long-press désactivés (`user-select: none`, `-webkit-touch-callout: none`) pour éviter la loupe iOS sur l'HUD. Nouveau durcissement (zoom résiduel sur le joystick) : les contrôles tactiles (joystick, boutons d'action) coupent tout comportement tactile par défaut au niveau des événements `touchstart`/`touchmove`/`touchend` (Safari décide du zoom via les événements touch, ignorés jusque-là) ; un second doigt posé en pleine partie ne peut plus initier de pincement ; garde double-tap au niveau document (second tap < 350 ms prévenu, tap isolé préservé, overlays de pause/menus exclus pour ne pas avaler leurs clics)
+- Gestes de zoom accidentel (pincement, double-tap et gestes iOS) bloqués pendant la partie, avec commandes tactiles fiabilisées
 - Écran noir au lancement (iPhone, macOS, Windows) : balise `</div>` manquante dans `#victory-screen` — l'HUD, le canvas, le tutoriel et les contrôles tactiles étaient imbriqués dans cet écran masqué (`display: none`) et restaient à 0×0 ; aucun CSS ne pouvait corriger les dimensions
 - Libellé « · MAX » des PV désormais réservé au plafond de 300 PV atteint (menu et HUD en jeu) — « 120 / 120 » en début de partie n'affiche plus MAX ; aligné sur la sémantique vitesse/défense/dégâts
 - CSS : accolade `}` excédentaire après `@media (max-width: 420px)` supprimée (résidu inerte mais source de confusion)
 - M1: Timer Speed-run basé sur `performance.now()` (temps mural) au lieu de comptage de frames — fiable même en cas de lag ou onglet en arrière-plan
 - M2: `saveWritesAuthorized` autorisé dès que le stockage local fonctionne (test écriture/lecture), plus bloqué si une sauvegarde existe déjà
-- CSP: Ajout Content-Security-Policy stricte (`script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net`, `connect-src 'self' https://*.supabase.co`)
+- CSP: Politique Content-Security-Policy ajoutée ; les scripts inline restent autorisés par l’architecture actuelle
 - N6: Fallback 3s sur le jalon `screen-painted` (écran de chargement) pour éviter blocage si rAF ne tire pas (onglet arrière-plan)
 - `buyDamageUpgrade` (alias inutilisé de `buyAttackUpgrade`) supprimé
 - Plancher défense 0.1 appliqué dans `applyBuildStats()` (cohérence avec vitesse 0.1)
 - Date défi quotidien : utilise fuseau horaire local (`getLocalDateString()`) au lieu d'UTC (`toISOString()`)
 
 ### Divers
-- Tests e2e : 14/14 passants ; poll de la parade dans `campaign-combat.spec.js` élargi de 1 s à 3 s (test instable sous charge parallèle headful)
-- Script de vérification anti-zoom tactile ajouté (`.vibe-scratch/touch-zoom-test.js`) : meta viewport, touch-action calculé, gardes de gestes (gesture*, touchmove/touchstart multi-touch, dblclick, Ctrl+molette, user-select), defaults touch coupés sur joystick/boutons, garde double-tap document avec clics préservés, pause cliquable, double-tap sur écran mobile émulé (26 vérifications)
-- Script de vérification du compteur de leviers ajouté (`.vibe-scratch/levers-panel-test.js`) : affichage 0/7/10 en table ET en stat héros, plafond, traduction EN (9 vérifications)
-- Script e2e de mise à jour du service worker ajouté (`.vibe-scratch/sw-update-test.js`) : ancien cache v4 simulé → bump v5 → nouveau code servi, ancien cache purgé
-- Tests repro levier relancés après buffer de tap : activation mobile via bouton AGIR (tap court), repro clavier complet (10/10 : activation, persistance, rechargement, auto-réparation, pas de double comptage), anti-zoom 26 vérifications — tous passants
-- Script de vérification du pied de page diagnostique ajouté (`.vibe-scratch/build-stamp-test.js`) : marqueurs build/save présents, storage OK, compteur persisté affiché et mis à jour après activation + rechargement (5 vérifications)
-- README FR/EN : version 1.1.2, 4e archétype (Paladin) mentionné, suivi de complétion détaillé (défis, builds, difficultés, leviers)
+- Tests e2e : 14/14 passants ; couverture de la campagne, des défis, des sauvegardes, de la boutique et de la localisation
+- README FR/EN mis à jour avec le 4e archétype (Paladin) et le suivi détaillé de complétion
 - 100 % de complétion audité et atteignable : poids = 100 exactement, 10 leviers générés par campagne (= cible), mission « Fini les missions secondaires ! » auto-complétée à 29/29 autres missions
 - Lanceur `Serveur-Test-Iphone.command` ajouté à la racine pour les tests locaux sur iPhone
 

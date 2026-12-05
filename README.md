@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-**Français** · [English](README_en.md) · **V1.1.2**
+**Français** · [English](README_en.md) · **V1.1.3**
 
 > **Entrez dans le donjon. Brisez la malédiction.**<br>
 > Un jeu d’action fantastique jouable dans votre navigateur, sur ordinateur comme sur mobile.
@@ -44,7 +44,7 @@ Explorez **3 mondes et 21 niveaux**, affrontez leurs gardiens et cherchez les **
 
 ## Jouer sur mobile
 
-Le jeu adapte son terrain à l’écran et propose un **joystick tactile**, ainsi que des boutons dédiés à l’attaque, au dash, à la parade, à l’interaction et à la pause. Le format portrait ou paysage est pris en charge. Le zoom accidentel de la page pendant la partie (double-tap ou pincement sur les contrôles) est désactivé en pleine partie ; les menus restent zoomables.
+Le jeu adapte son terrain à l’écran et propose un **joystick tactile**, ainsi que des boutons dédiés à l’attaque, au dash, à la parade, à l’interaction et à la pause. Le format portrait ou paysage est pris en charge. Le zoom du navigateur reste disponible dans les menus pour l’accessibilité ; les gestes de zoom accidentel (double-tap ou pincement) sont bloqués pendant la partie.
 
 Sur iPhone ou iPad :
 
@@ -52,7 +52,7 @@ Sur iPhone ou iPad :
 2. Touchez **Partager**, puis **Sur l’écran d’accueil** pour l’installer comme une application web.
 3. Lancez le jeu une première fois avec une connexion Internet afin de charger et mettre en cache ses fichiers.
 
-La version PWA peut conserver le shell du jeu hors ligne après ce premier chargement. Les fonctions qui nécessitent Internet, notamment les éventuelles fonctions cloud, ne sont pas disponibles hors connexion.
+Après un premier chargement en ligne réussi, la PWA peut utiliser le cache du jeu hors connexion. En ligne, les fichiers sont récupérés depuis le réseau et le cache est actualisé ; hors ligne, le cache sert de secours. Lorsqu’une mise à jour prend le contrôle d’une page déjà contrôlée par une ancienne version, celle-ci se recharge pour appliquer la nouvelle version. Le service worker ne supprime que les caches de Dungeons. Les fonctions qui nécessitent Internet, notamment la sauvegarde cloud, restent indisponibles hors connexion.
 
 ## Commandes
 
@@ -103,6 +103,7 @@ npm run build
 - `npm test` exécute les tests unitaires et les parcours navigateur Playwright.
 - `npm run build` vérifie les scripts, le manifeste PWA et les fichiers requis.
 - Le workflow [GitHub Actions](.github/workflows/pages.yml) lance les vérifications avant de publier le site.
+- Les tests navigateur automatisés utilisent Chromium ; la vérification des comportements propres à Safari/iOS et aux appareils physiques reste à effectuer sur ces appareils.
 
 ### Structure du projet
 
@@ -120,16 +121,23 @@ Pour les détails de publication ou de configuration Supabase, voir le [guide de
 
 ## Mises à jour
 
-### V1.1.2 (25 novembre 2026)
+### V1.1.3 (4 décembre 2026)
 
 - Écran noir corrigé (iPhone, macOS, Windows) : balise `</div>` manquante dans `#victory-screen` — l'interface et le canvas étaient imbriqués dans un écran masqué
 - Libellé « · MAX » des PV réservé au plafond de 300 PV (menu et HUD), aligné sur les autres statistiques
 - Compteur de leviers « Leviers X / 10 » ajouté au panneau Progression & Défis (stat en tête du panneau + ligne dans les statistiques avancées)
-- Zoom tactile accidentel corrigé en pleine partie (viewport durci, touch-action, gestes iOS bloqués, sélection de texte désactivée) ; les menus restent zoomables
-- Cache du service worker passé à v5 : les mises à jour sont désormais bien servies sur iPhone/Android (ancien cache purgé)
+- Compteur de leviers fiabilisé : clés uniques par niveau et sauvegarde immédiate après activation
+- Zoom navigateur conservé pour l’accessibilité ; les gestes de zoom accidentel sont bloqués uniquement pendant la partie
+- Cycle PWA fiabilisé : chargement réseau avec cache de secours hors ligne, rechargement après chaque mise à jour et nettoyage limité aux caches de Dungeons
 - Serveur de test local avec cache désactivé (`Serveur-Test-Iphone.command`) : Safari recharge toujours la dernière version
-- Le 100 % de complétion vérifié atteignable : poids exacts, 10 leviers générés, mission récursive « Fini les missions secondaires ! » fonctionnelle
-- Timer Speed-run basé sur `performance.now()`, CSP stricte, fuseau local du défi quotidien
+- Sauvegardes mobiles renforcées : copie de secours et restauration IndexedDB, y compris si localStorage est inaccessible ; sauvegardes de slots et imports persistés sur les deux stockages
+- Écritures de sauvegarde coordonnées entre onglets ; schémas futurs protégés, fermeture/réinitialisation fiabilisées et avertissement affiché si la copie de secours échoue
+- Export JSON adapté au mobile : partage natif si disponible, téléchargement Blob maintenu assez longtemps sinon
+- Progression complétée fiabilisée : builds et difficultés enregistrés à chaque victoire de campagne ; 100 % vérifié sur les affichages bureau et mobile
+- Murets intérieurs ajoutés de façon déterministe dans chaque niveau, sans monstres supplémentaires ; placement vérifié pour les chemins, salles secrètes, spawns et collisions
+- Le 100 % de complétion est atteignable : poids exacts, 10 leviers générés et mission récursive « Fini les missions secondaires ! » fonctionnelle
+- Timer Speed-run basé sur `performance.now()`, politique CSP ajoutée (les scripts inline restent autorisés par l’architecture actuelle), fuseau local du défi quotidien
+- Tests e2e de régression ajoutés pour les sauvegardes, la complétion, les murets, les mises à jour PWA successives, l’isolation des caches, le zoom et l’activation tactile/persistante des leviers
 - Test e2e de la parade stabilisé (fenêtre de vérification élargie)
 
 ### V1.1.1 (21 novembre 2026)
@@ -152,7 +160,7 @@ Pour les détails de publication ou de configuration Supabase, voir le [guide de
 - Badge « Collectionneur complet » quand les 19 produits de la boutique sont achetés
 - Bouton « ACQUIS » corrigé pour les artefacts permanents de la boutique
 - Section « Complétion du jeu » rendue visible dans le menu titre
-- Passage de la version 1.0.0 à 1.1.1
+- Passage de la version 1.0.0 à 1.1.0
 
 ### V1.0.0 (11 novembre 2026)
 

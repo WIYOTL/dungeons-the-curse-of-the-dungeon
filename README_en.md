@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-[Français](README.md) · **English** · **V1.1.2**
+[Français](README.md) · **English** · **V1.1.3**
 
 > **Enter the dungeon. Break the curse.**<br>
 > A fantasy action game you can play in your browser on desktop or mobile.
@@ -44,7 +44,7 @@ Explore **3 worlds and 21 levels**, face their guardians, and uncover **7 secret
 
 ## Play on mobile
 
-The playfield adapts to your screen and includes an **on-screen joystick** plus dedicated buttons for attack, dash, parry, interaction, and pause. Both portrait and landscape layouts are supported. Accidental page zoom during gameplay (double-tap or pinch on the controls) is disabled mid-game; menus remain zoomable.
+The playfield adapts to your screen and includes an **on-screen joystick** plus dedicated buttons for attack, dash, parry, interaction, and pause. Both portrait and landscape layouts are supported. Browser zoom remains available in menus for accessibility; accidental zoom gestures (double-tap or pinch) are blocked during gameplay.
 
 On iPhone or iPad:
 
@@ -52,7 +52,7 @@ On iPhone or iPad:
 2. Tap **Share**, then **Add to Home Screen** to install it as a web app.
 3. Launch the game once while online so its files can load and be cached.
 
-After the first load, the PWA can keep the game shell available offline. Features that require an internet connection, including any cloud functionality, remain unavailable offline.
+After a successful first online load, the PWA can use its cached game files offline. While online, files are fetched from the network and the cache is refreshed; offline, the cache is used as a fallback. When an update takes control of a page already controlled by an older version, the page reloads to apply the new version. The service worker only deletes Dungeons caches. Features that require an internet connection, including cloud saves, remain unavailable offline.
 
 ## Controls
 
@@ -103,6 +103,7 @@ npm run build
 - `npm test` runs unit tests and Playwright browser journeys.
 - `npm run build` verifies scripts, the PWA manifest, and required files.
 - The [GitHub Actions workflow](.github/workflows/pages.yml) runs checks before publishing the site.
+- Automated browser tests use Chromium; Safari/iOS-specific behavior and physical devices still require manual testing on those devices.
 
 ### Project structure
 
@@ -120,16 +121,23 @@ For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 
 ## Updates
 
-### V1.1.2 (November 25, 2026)
+### V1.1.3 (December 4, 2026)
 
 - Black screen fixed (iPhone, macOS, Windows): missing `</div>` in `#victory-screen` — the interface and canvas were nested inside a hidden screen
 - « MAX » HP label now reserved for the reached 300 HP cap (menu and in-game HUD), aligned with other stats
 - Lever counter « Levers X / 10 » added to the Progression & Challenges panel (stat at the top + row in advanced stats)
-- Accidental touch zoom fixed during gameplay (hardened viewport, touch-action, iOS gestures blocked, text selection disabled); menus remain zoomable
-- Service worker cache bumped to v5: updates are now properly served on iPhone/Android (old cache purged)
+- Lever tracking hardened with unique per-level keys and an immediate save after activation
+- Browser zoom remains available for accessibility; accidental zoom gestures are blocked only during gameplay
+- PWA lifecycle hardened: network-first loading with offline cache fallback, reload after each update, and cleanup restricted to Dungeons caches
 - Local test server with caching disabled (`Serveur-Test-Iphone.command`): Safari always reloads the latest version
-- 100% completion verified as attainable: exact weights, 10 generated levers, recursive side mission working
-- Speed-run timer based on `performance.now()`, strict CSP, local timezone for the daily challenge
+- Mobile saves hardened with an IndexedDB backup and recovery path when localStorage is unavailable; save slots and imports persist to both storage layers
+- Save writes coordinated across tabs; future schemas are protected, page-close/reset behavior is hardened, and backup failures are reported
+- JSON export adapted for mobile: uses native sharing when available and keeps the Blob download URL alive long enough otherwise
+- Completion tracking hardened: builds and difficulties are recorded after every campaign victory; 100% was verified in desktop and mobile layouts
+- Deterministic interior masonry added to every level without adding monsters; placement checks preserve paths, secret rooms, spawns, and collision behavior
+- 100% completion is attainable: exact weights, 10 generated levers, and the recursive side-mission completion objective
+- Speed-run timer based on `performance.now()`, CSP added (inline scripts are still allowed by the current architecture), local timezone for the daily challenge
+- Regression tests added for saves, completion, dungeon walls, successive PWA updates, cache isolation, zoom behavior, and mobile lever activation/persistence
 - Parry e2e test stabilized (widened polling window)
 
 ### V1.1.1 (November 21, 2026)
@@ -142,7 +150,7 @@ For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 - FR typos: "déjà", "Récupère", "Obtient", "Subit" (3rd person consistency)
 - HTML: orphan div removed, cloud-save-section wrapper, shop verbs harmonized
 
-### V1.1.0 (November 12, 2026)
+### V1.1.0 (November 20, 2026)
 
 - Starting HP fixed at 120 (base)
 - Starting defense fixed at 10 % for all builds
@@ -152,7 +160,7 @@ For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 - « Collectionneur complet » badge when all 19 shop products are purchased
 - « OWNED » button fixed for permanent artifacts in the shop
 - « Game completion » section now visible in the title menu
-- Version bumped from 1.0.0 to 1.1.1
+- Version bumped from 1.0.0 to 1.1.0
 
 ### V1.0.0 (November 11, 2026)
 
@@ -179,4 +187,4 @@ The contents of this repository are distributed under the Apache-2.0 license, ex
 
 ---
 
-**Wiyotl est une marque déposée. Tous droits réservés.**
+**Wiyotl is a registered trademark. All rights reserved.**

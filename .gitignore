@@ -3,5 +3,6 @@ playwright-report/
 test-results/
 .DS_Store
 dist/
+.github/modernize/
 .vibe-scratch/
 .vibe/
