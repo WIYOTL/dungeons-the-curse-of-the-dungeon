@@ -1,5 +1,24 @@
 # Changelog
 
+## V1.1.6 — 8 décembre 2026
+
+### Corrections
+- Maîtrise des statistiques réconciliée pour chaque build au chargement, même si la sauvegarde possède déjà un suivi partiel
+- Les maîtrises déduites des améliorations persistées ne sont attribuées que si les plafonds propres au build sont effectivement atteints ; les données existantes sont conservées et la progression corrigée est sauvegardée
+
+### Maintenance
+- Cache du service worker renouvelé pour servir le shell de la V1.1.6
+
+## V1.1.5 — 8 décembre 2026
+
+### Corrections
+- Ennemis générés uniquement dans une zone navigable depuis le joueur ; les positions de secours sont elles aussi vérifiées avec le calcul de navigation réel
+- Test des murets rendu reproductible avec trois seeds sur les 21 niveaux
+
+### Maintenance
+- Dépendance `@playwright/test` mise à jour en `^1.65.2`
+- Cache du service worker renouvelé pour servir le shell de la V1.1.5
+
 ## V1.1.4 — 5 décembre 2026
 
 ### Corrections

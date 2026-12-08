@@ -18,7 +18,7 @@ test('application version is consistent across package, page, and game markers',
     const englishReadme = fs.readFileSync(path.join(root, 'README_en.md'), 'utf8');
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
 
-    assert.equal(version, '1.1.4');
+    assert.equal(version, '1.1.6');
     assert.equal(lock.version, version);
     assert.equal(lock.packages[''].version, version);
     assert.match(html, new RegExp(`V${version}`, 'g'));
@@ -27,6 +27,7 @@ test('application version is consistent across package, page, and game markers',
     assert.match(frenchReadme, new RegExp(`V${version}`));
     assert.match(englishReadme, new RegExp(`V${version}`));
     assert.match(changelog, new RegExp(`## V${version}`));
+    assert.doesNotMatch(html, /(?:V|Ver\.\s*)1\.1\.[45]/);
 });
 
 async function createPwaPage(initialController) {
@@ -125,6 +126,7 @@ test('service worker activation only deletes stale Dungeons caches', async () =>
             'dungeons-shell-v7',
             'dungeons-shell-v8',
             'dungeons-shell-v9',
+            'dungeons-shell-v10',
             'other-application-cache',
             'dungeons-unrelated-cache'
         ],
@@ -141,7 +143,7 @@ test('service worker activation only deletes stale Dungeons caches', async () =>
         }
     });
     await activationPromise;
-    assert.deepEqual(deleted, ['dungeons-shell-v7', 'dungeons-shell-v8']);
+    assert.deepEqual(deleted, ['dungeons-shell-v7', 'dungeons-shell-v8', 'dungeons-shell-v9', 'dungeons-shell-v10']);
 });
 
 test('viewport leaves browser zoom available and gesture blocking is limited to gameplay', () => {

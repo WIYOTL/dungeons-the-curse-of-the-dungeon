@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-[Français](README.md) · **English** · **V1.1.4**
+[Français](README.md) · **English** · **V1.1.6**
 
 > **Enter the dungeon. Break the curse.**<br>
 > A fantasy action game you can play in your browser on desktop or mobile.
@@ -120,6 +120,19 @@ npm run build
 For publishing or Supabase setup, see the [deployment guide](DEPLOYMENT.md).
 
 ## Updates
+
+### V1.1.6 (December 8, 2026)
+
+- Per-build stat mastery is reconciled on load, including saves that already contain partial tracking data
+- Mastery inferred from persisted upgrades is credited only when that build's caps are reached; repaired progress is saved
+- PWA cache renewed to deliver the V1.1.6 shell
+
+### V1.1.5 (December 8, 2026)
+
+- Enemies now spawn only in areas connected to the player by their navigation paths, with fallback spawn positions checked as well
+- Dungeon-wall test is deterministic across all 21 levels and three seeds
+- Playwright updated to `^1.65.2`
+- PWA cache renewed to deliver the V1.1.5 shell
 
 ### V1.1.4 (December 5, 2026)
 

@@ -201,6 +201,58 @@ test('legacy saves infer maxed stats for builds supported by their saved upgrade
     });
 });
 
+test('partially tracked saves reconcile all maxed builds on desktop and mobile', async ({ page }) => {
+    await page.evaluate(async () => {
+        const save = buildSaveData();
+        save.selectedBuild = 'duelist';
+        save.buildModifiers = {
+            hp: BUILD_DEFINITIONS.duelist.hp,
+            defense: BUILD_DEFINITIONS.duelist.defense,
+            damage: BUILD_DEFINITIONS.duelist.damage,
+            speed: BUILD_DEFINITIONS.duelist.speed,
+            dashSpeed: BUILD_DEFINITIONS.duelist.dashSpeed
+        };
+        save.shopUpgrades = { health: 200, defense: 0.65, damage: 80, speed: 4.5 };
+        save.maxHp = 300;
+        save.hp = 300;
+        save.defense = MAX_PLAYER_DEFENSE;
+        save.attackDamage = MAX_PLAYER_ATTACK_DAMAGE;
+        save.speed = MAX_PLAYER_SPEED;
+        save.buildMaxedStats = {
+            vanguard: { hp: true },
+            duelist: { hp: true, speed: true }
+        };
+        if (!await persistSaveRecord('dungeonsSave', JSON.stringify(save), { force: true })) {
+            throw new Error('Could not persist the partially tracked save fixture');
+        }
+    });
+
+    await page.reload();
+    await page.waitForFunction(() => window.__dungeonsEngineReady === true);
+    const readMastery = () => page.evaluate(() => Object.fromEntries(
+        Object.keys(BUILD_DEFINITIONS).map(buildId => [
+            buildId,
+            ['hp', 'speed', 'defense', 'damage'].every(stat => buildMaxedStats[buildId]?.[stat] === true)
+        ])
+    ));
+    const expectedMastery = {
+        vanguard: true,
+        duelist: true,
+        ranger: true,
+        paladin: true
+    };
+    await expect.poll(readMastery).toEqual(expectedMastery);
+    expect(await page.evaluate(() => getGameCompletionPercent())).toBe(13);
+    await page.evaluate(async () => {
+        if (!await saveGameAndWait(true)) throw new Error('Reconciled build mastery was not saved');
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__dungeonsEngineReady === true);
+    await expect.poll(readMastery).toEqual(expectedMastery);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(readMastery).toEqual(expectedMastery);
+});
+
 test('legacy saves do not receive maxed build credit when their upgrades are below the caps', async ({ page }) => {
     await page.evaluate(async () => {
         const legacySave = buildSaveData();

@@ -1,6 +1,6 @@
 # Dungeons: The Curse of the Dungeon <sup>WEB Edition</sup>
 
-**Français** · [English](README_en.md) · **V1.1.4**
+**Français** · [English](README_en.md) · **V1.1.6**
 
 > **Entrez dans le donjon. Brisez la malédiction.**<br>
 > Un jeu d’action fantastique jouable dans votre navigateur, sur ordinateur comme sur mobile.
@@ -120,6 +120,19 @@ npm run build
 Pour les détails de publication ou de configuration Supabase, voir le [guide de déploiement](DEPLOYMENT.md).
 
 ## Mises à jour
+
+### V1.1.6 (8 décembre 2026)
+
+- Maîtrise des statistiques réconciliée pour chaque build au chargement, même si la sauvegarde contient déjà un suivi partiel
+- Les maîtrises déduites des améliorations persistées ne sont attribuées que lorsque les plafonds du build sont effectivement atteints ; la progression corrigée est sauvegardée
+- Cache PWA renouvelé pour distribuer le shell V1.1.6
+
+### V1.1.5 (8 décembre 2026)
+
+- Les ennemis apparaissent uniquement dans une zone reliée au joueur par leur navigation, avec vérification de secours des positions de spawn
+- Test des murs déterministe sur les 21 niveaux et trois seeds
+- Playwright mis à jour en version `^1.65.2`
+- Cache PWA renouvelé pour distribuer le shell V1.1.5
 
 ### V1.1.4 (5 décembre 2026)
 

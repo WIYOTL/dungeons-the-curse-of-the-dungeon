@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.1.4';
+window.__DUNGEONS_BUILD = 'V1.1.6';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();
@@ -507,11 +507,22 @@ function isSpawnClear(x, y, radius, avoidDoor = true) {
     return enemies.every(enemy => Math.hypot(x - enemy.x, y - enemy.y) >= radius + enemy.radius + 35);
 }
 
+function hasEnemyPathToPlayer(x, y, radius) {
+    if (!isEnemyNavigationPointWalkable(x, y, radius)) return false;
+    const field = getEnemyNavigationField(radius);
+    const cell = findEnemyNavigationCell(field, x, y);
+    return cell >= 0
+        && field.nextCell[cell] >= 0
+        && canEnemyNavigateBetween({ x, y }, field.centers[cell], radius);
+}
+
 function findEnemySpawn(radius, avoidDoor = true) {
     for (let attempt = 0; attempt < 80; attempt++) {
         const x = 80 + getLevelRandom() * (WORLD_WIDTH - 160);
         const y = 80 + getLevelRandom() * (WORLD_HEIGHT - 160);
-        if (isSpawnClear(x, y, radius, avoidDoor)) return { x, y };
+        if (isSpawnClear(x, y, radius, avoidDoor) && hasEnemyPathToPlayer(x, y, radius)) {
+            return { x, y };
+        }
     }
     const fallbackPositions = [
         { x: WORLD_WIDTH - 140, y: WORLD_HEIGHT - 140 },
@@ -521,11 +532,16 @@ function findEnemySpawn(radius, avoidDoor = true) {
         { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT - 140 },
         { x: 140, y: WORLD_HEIGHT / 2 }
     ];
-    const safeFallback = fallbackPositions.find(position => isSpawnClear(position.x, position.y, radius, avoidDoor));
+    const safeFallback = fallbackPositions.find(position =>
+        isSpawnClear(position.x, position.y, radius, avoidDoor)
+        && hasEnemyPathToPlayer(position.x, position.y, radius)
+    );
     if (safeFallback) return safeFallback;
     for (let y = 100; y <= WORLD_HEIGHT - 100; y += 80) {
         for (let x = 100; x <= WORLD_WIDTH - 100; x += 80) {
-            if (isSpawnClear(x, y, radius, avoidDoor)) return { x, y };
+            if (isSpawnClear(x, y, radius, avoidDoor) && hasEnemyPathToPlayer(x, y, radius)) {
+                return { x, y };
+            }
         }
     }
     return null;

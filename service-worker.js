@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dungeons-shell-v9';
+const CACHE_NAME = 'dungeons-shell-v11';
 const BASE_URL = new URL('./', self.location.href);
 const APP_ASSETS = [
     'index.html',

@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.1.4';
+window.__DUNGEONS_SAVE_BUILD = 'V1.1.6';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -1926,9 +1926,9 @@ function loadGameSave(dataOverride = undefined, options = {}) {
     const playButton = document.getElementById('btn-continue');
     if (playButton) playButton.disabled = false;
     saveWritesAuthorized = true;
-    const legacyMaxedStatsMigrated = !hasBuildMaxedStats && migrateLegacyBuildMaxedStats();
-    const maxedStatsReconciled = recordCurrentBuildMaxedStats();
-    if (saveWasMigrated || migratedMissionRewards || legacyMaxedStatsMigrated || maxedStatsReconciled) {
+    const maxedStatsReconciled = reconcileBuildMaxedStatsFromUpgrades();
+    const currentBuildMaxedStatsReconciled = recordCurrentBuildMaxedStats();
+    if (saveWasMigrated || migratedMissionRewards || maxedStatsReconciled || currentBuildMaxedStatsReconciled) {
         saveGame(true);
     }
     // Réconciliation : marquer comme acheté tout produit déjà possédé mais
@@ -1990,7 +1990,7 @@ function recordCurrentBuildMaxedStats() {
     return changed;
 }
 
-function migrateLegacyBuildMaxedStats() {
+function reconcileBuildMaxedStatsFromUpgrades() {
     const healthBonus = player._shopHealthBonus || 0;
     const defenseBonus = player._shopDefenseBonus || 0;
     const damageBonus = player._shopDamageBonus || 0;
@@ -2004,12 +2004,24 @@ function migrateLegacyBuildMaxedStats() {
             defense: Math.max(0.1, Math.min(MAX_PLAYER_DEFENSE, BASE_PLAYER_DEFENSE + build.defense + defenseBonus)),
             damage: Math.max(1, Math.min(MAX_PLAYER_ATTACK_DAMAGE, BASE_PLAYER_ATTACK_DAMAGE * build.damage + damageBonus))
         };
-        const maxedStats = {};
-        if (projectedStats.hp >= MAX_PLAYER_HP) maxedStats.hp = true;
-        if (projectedStats.speed >= MAX_PLAYER_SPEED) maxedStats.speed = true;
-        if (projectedStats.defense >= MAX_PLAYER_DEFENSE - 1e-9) maxedStats.defense = true;
-        if (projectedStats.damage >= MAX_PLAYER_ATTACK_DAMAGE) maxedStats.damage = true;
-        if (Object.keys(maxedStats).length) {
+        const existingStats = buildMaxedStats[buildId];
+        const maxedStats = existingStats && typeof existingStats === 'object' && !Array.isArray(existingStats)
+            ? { ...existingStats }
+            : {};
+        const maxedStatKeys = {
+            hp: projectedStats.hp >= MAX_PLAYER_HP,
+            speed: projectedStats.speed >= MAX_PLAYER_SPEED,
+            defense: projectedStats.defense >= MAX_PLAYER_DEFENSE - 1e-9,
+            damage: projectedStats.damage >= MAX_PLAYER_ATTACK_DAMAGE
+        };
+        let buildChanged = false;
+        for (const [statName, isMaxed] of Object.entries(maxedStatKeys)) {
+            if (isMaxed && maxedStats[statName] !== true) {
+                maxedStats[statName] = true;
+                buildChanged = true;
+            }
+        }
+        if (buildChanged) {
             buildMaxedStats[buildId] = maxedStats;
             changed = true;
         }
