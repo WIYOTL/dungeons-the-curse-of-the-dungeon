@@ -508,7 +508,8 @@
         computeHash,
         detectConflict,
         mergeSaves,
-        diffObjects
+        diffObjects,
+        filterVolatile
     };
 
     window.cloudSync = window.CloudSync;

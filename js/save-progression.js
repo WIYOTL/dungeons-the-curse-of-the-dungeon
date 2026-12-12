@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.2.0';
+window.__DUNGEONS_SAVE_BUILD = 'V1.2.1';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';

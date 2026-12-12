@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.2.0';
+window.__DUNGEONS_BUILD = 'V1.2.1';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();

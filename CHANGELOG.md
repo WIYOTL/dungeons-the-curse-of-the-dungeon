@@ -1,5 +1,22 @@
 # Changelog
 
+## V1.2.1 — Security & Save Reliability Update
+
+### Corrections
+- Mot de passe supprimé du stockage persistant : la liaison d'un compte invité n'enregistre plus que l'adresse e-mail dans `dungeons_guest_link_pending` (le mot de passe y était conservé en clair) ; la liaison reste finalisée à la connexion suivante, et les entrées écrites par la V1.2.0 sont assainies au démarrage (mot de passe retiré, e-mail conservé, progression intacte)
+- Envoi de sauvegarde cloud sécurisé : `cloudUploadSave` distingue désormais une sauvegarde cloud inexistante d'une erreur réseau, de permission ou de serveur ; l'envoi est interrompu avec un message compréhensible si l'état cloud ne peut pas être vérifié, et la progression locale est toujours conservée
+- Une sauvegarde cloud plus récente (ou invérifiable, par exemple écrite sans checksum) n'est plus écrasée par un envoi manuel : l'écran de conflit est proposé et la résolution reste entre les mains du joueur
+- Chargement cloud réparé : `cloudDownloadSave` réassignait une constante pour migrer une sauvegarde v12 et échouait systématiquement (`TypeError: Assignment to constant variable`) ; le téléchargement d'une sauvegarde cloud fonctionne de nouveau
+- Vérification de conflit réparée : `cloudUploadSave` appelait `window.CloudSync.filterVolatile`, qui n'était pas exportée — la comparaison avant envoi plantait dès qu'une ligne cloud avec checksum existait ; la fonction est désormais exposée
+- Erreurs de lecture cloud propagées également dans la résolution de conflit et la liaison invité : un échec réseau ne supprime plus le mode invité ni la liaison en attente, et les deux sauvegardes restent intactes
+- Les sauvegardes envoyées (liaison invité, résolution de conflit) portent désormais checksum, version de sauvegarde et identifiant d'appareil, afin que les envois suivants puissent vérifier l'état distant
+
+### Tests
+- Nouvelle suite `test/security-v121.test.js` : aucun mot de passe persisté (inscription, connexion, liaison invité, assainissement des données V1.2.0), et les six scénarios d'envoi cloud (lecture réussie, absence de sauvegarde, erreur réseau, erreur de permission, erreur serveur, sauvegarde distante plus récente)
+
+### Maintenance
+- Cache du service worker renouvelé (v18) pour servir le shell de la V1.2.1
+
 ## V1.2.0 — 9 décembre 2026
 
 ### Correctifs

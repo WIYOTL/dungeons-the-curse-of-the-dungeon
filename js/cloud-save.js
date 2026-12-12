@@ -89,6 +89,104 @@
         }
     }
 
+    // AUD-01 (V1.2.1) : aucun mot de passe ne doit être conservé dans un stockage persistant.
+    // Les versions antérieures écrivaient { email, password } dans dungeons_guest_link_pending ;
+    // l'entrée est réduite à l'e-mail seul, la liaison étant finalisée à la prochaine connexion.
+    function sanitizeStoredGuestLink() {
+        try {
+            const raw = localStorage.getItem('dungeons_guest_link_pending');
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') {
+                localStorage.removeItem('dungeons_guest_link_pending');
+                return;
+            }
+            if (parsed.password !== undefined) {
+                localStorage.setItem('dungeons_guest_link_pending', JSON.stringify({ email: parsed.email || '' }));
+            }
+        } catch (error) {
+            localStorage.removeItem('dungeons_guest_link_pending');
+        }
+    }
+
+    // AUD-02 (V1.2.1) : distinguer une sauvegarde cloud inexistante d'une erreur réseau,
+    // de permission ou de serveur, afin d'interrompre tout envoi dans le doute.
+    function describeCloudStateError(error) {
+        const message = error && error.message ? error.message : String(error || '');
+        const code = String((error && error.code) || '');
+        const status = Number((error && error.status) || 0);
+        if ((error instanceof TypeError && /fetch|network/i.test(message))
+            || /failed to fetch|networkerror|load failed|fetch failed|err_name_not_resolved|err_internet_disconnected|timed?\s?out|aborted/i.test(message)) {
+            return window.t('Connexion au serveur impossible : rien n\'a été envoyé et votre progression locale est intacte. Vérifiez votre connexion, puis réessayez.');
+        }
+        if (code === '42501' || /permission denied|row-level security|row level security/i.test(message) || status === 401 || status === 403) {
+            return window.t('Accès refusé par le serveur : rien n\'a été envoyé et votre progression locale est intacte. Reconnectez-vous, puis réessayez.');
+        }
+        if (status >= 500 || /^5/.test(code) || /internal error|server error|service unavailable|bad gateway|gateway timeout/i.test(message)) {
+            return window.t('Le serveur de sauvegarde rencontre un problème : rien n\'a été envoyé et votre progression locale est intacte. Réessayez dans quelques minutes.');
+        }
+        return window.t('Impossible de vérifier la sauvegarde cloud avant l\'envoi : rien n\'a été envoyé et votre progression locale est intacte. (') + message + window.t(')');
+    }
+
+    async function readCloudSaveRow(client, userId) {
+        let result;
+        try {
+            result = await client.from('player_saves')
+                .select('save_data, checksum, updated_at')
+                .eq('user_id', userId)
+                .maybeSingle();
+        } catch (thrownError) {
+            // Les échecs réseau se manifestent par une exception, pas par error.
+            throw new Error(describeCloudStateError(thrownError));
+        }
+        if (result.error) throw new Error(describeCloudStateError(result.error));
+        return result.data || null;
+    }
+
+    // N'écrase jamais une sauvegarde cloud plus récente ou invérifiable : l'état distant
+    // doit pouvoir être comparé avant l'envoi, sinon un conflit est proposé au joueur.
+    function guardCloudOverwrite(user, saveData, cloudRow, divergentBehavior) {
+        if (!cloudRow) return true;
+        const sync = window.CloudSync;
+        const localHash = sync ? sync.computeHash(sync.filterVolatile(saveData)) : null;
+        if (localHash && cloudRow.checksum && localHash === cloudRow.checksum) return true;
+        if (divergentBehavior === 'complete-without-upload') return false;
+        const conflict = (sync && sync.detectConflict)
+            ? (sync.detectConflict(saveData, cloudRow.save_data || {})
+                || { hasConflict: true, diffs: [], localHash, cloudHash: cloudRow.checksum })
+            : { hasConflict: true, diffs: [], localHash, cloudHash: cloudRow.checksum };
+        if (sync) {
+            sync.pendingConflict = {
+                localSave: saveData,
+                cloudSave: cloudRow.save_data || null,
+                conflict,
+                user
+            };
+        }
+        window.cloudShowConflict?.();
+        throw new Error(window.t('Conflit détecté : la sauvegarde cloud a été modifiée par un autre appareil ou son état n\'a pas pu être vérifié. Résolvez le conflit avant d\'envoyer ; votre progression locale est intacte.'));
+    }
+
+    async function uploadSaveRecord(client, user, saveData) {
+        const checksum = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : '';
+        const { error } = await client.from('player_saves').upsert({
+            user_id: user.id,
+            save_data: saveData,
+            save_version: saveData.saveVersion || 13,
+            checksum,
+            device_id: window.getDeviceId(),
+            updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (error) throw error;
+    }
+
+    async function guardedUpload(client, user, saveData, divergentBehavior) {
+        const cloudRow = await readCloudSaveRow(client, user.id);
+        if (!guardCloudOverwrite(user, saveData, cloudRow, divergentBehavior)) return false;
+        await uploadSaveRecord(client, user, saveData);
+        return true;
+    }
+
     async function updateAuthUI() {
         let user = null;
         try {
@@ -208,27 +306,38 @@
     async function uploadPendingGuestLink(client) {
         const pending = localStorage.getItem('dungeons_guest_link_pending');
         if (!pending) return;
+        let pendingEmail = '';
         try {
-            const { email } = JSON.parse(pending);
-            const { data: { user } } = await client.auth.getUser();
-            if (!user) return;
+            pendingEmail = JSON.parse(pending).email || '';
+        } catch (error) {
+            pendingEmail = '';
+        }
+        const { data: { user } } = await client.auth.getUser();
+        if (!user) return;
+        try {
             const localSave = await readSaveRecordWithFallback('dungeonsSave');
+            let saveData = null;
             if (localSave) {
-                const saveData = JSON.parse(localSave);
-                saveData.hasSavedProgress = true;
-                const { error: upsertError } = await client.from('player_saves').upsert({
-                    user_id: user.id,
-                    save_data: saveData,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id' });
-                if (upsertError) throw upsertError;
+                try {
+                    saveData = JSON.parse(localSave);
+                    saveData.hasSavedProgress = true;
+                } catch (error) {
+                    saveData = null;
+                }
+            }
+            if (saveData) {
+                // Une sauvegarde cloud plus récente ou invérifiable n'est jamais écrasée :
+                // la liaison est quand même finalisée et la synchronisation proposera un conflit.
+                await guardedUpload(client, user, saveData, 'complete-without-upload');
             }
             localStorage.removeItem('dungeons_guest_mode');
             localStorage.removeItem('dungeons_guest_link_pending');
-            setCloudStatus(window.t('Compte invité lié à ') + email + window.t('.'));
+            setCloudStatus(window.t('Compte invité lié à ') + pendingEmail + window.t('.'));
             showNotification(window.t('Compte invité lié avec succès.'));
         } catch (error) {
             console.error('Échec du lien invité en attente :', error);
+            setCloudStatus(window.t('La liaison du compte invité n\'a pas pu être finalisée : votre progression locale et la sauvegarde cloud sont intactes. Reconnectez-vous pour réessayer.'));
+            showNotification(window.t('Liaison du compte invité en attente : reconnectez-vous pour réessayer.'));
         }
     }
 
@@ -293,17 +402,25 @@
         if (signUpData.session) {
             const { data: { user } } = await client.auth.getUser();
             const localSave = await readSaveRecordWithFallback('dungeonsSave');
+            let saveData = null;
             if (localSave) {
-                const saveData = JSON.parse(localSave);
-                saveData.hasSavedProgress = true;
-                const { error: upsertError } = await client.from('player_saves').upsert({
-                    user_id: user.id,
-                    save_data: saveData,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id' });
-                if (upsertError) throw upsertError;
+                try {
+                    saveData = JSON.parse(localSave);
+                    saveData.hasSavedProgress = true;
+                } catch (error) {
+                    saveData = null;
+                }
             }
-            
+            try {
+                if (saveData) {
+                    await guardedUpload(client, user, saveData, 'complete-without-upload');
+                }
+            } catch (uploadError) {
+                // La liaison sera reprise à la prochaine connexion réussie (e-mail seul, sans mot de passe).
+                localStorage.setItem('dungeons_guest_link_pending', JSON.stringify({ email }));
+                throw uploadError;
+            }
+
             localStorage.removeItem('dungeons_guest_mode');
             localStorage.removeItem('dungeons_guest_link_pending');
             setCloudStatus(window.t('Compte invité lié à ') + email + window.t('.'));
@@ -311,10 +428,11 @@
             attachAuthStateListener();
             updateAuthUI();
         } else {
-            // Email non confirmé : mémoriser le lien en attente et garder le mode invité.
-            // La progression sera uploadée à la prochaine connexion réussie.
+            // Email non confirmé : mémoriser le lien en attente (e-mail seul, jamais le mot de
+            // passe) et garder le mode invité. La progression sera uploadée à la prochaine
+            // connexion réussie.
             pendingVerificationCredentials = { email, password };
-            localStorage.setItem('dungeons_guest_link_pending', JSON.stringify({ email, password }));
+            localStorage.setItem('dungeons_guest_link_pending', JSON.stringify({ email }));
             hideAllAuthScreens();
             const verifyScreen = document.getElementById('cloud-verify-email-screen');
             if (verifyScreen) verifyScreen.classList.remove('hidden');
@@ -331,39 +449,19 @@
         
         const localSave = await readSaveRecordWithFallback('dungeonsSave');
         if (!localSave) throw new Error(window.t('Aucune sauvegarde locale trouvée.'));
-        
-        const saveData = JSON.parse(localSave);
-        saveData.hasSavedProgress = true;
-        
-        const { data: cloudRow } = await client.from('player_saves')
-            .select('save_data, checksum, updated_at')
-            .eq('user_id', user.id)
-            .maybeSingle();
-        if (cloudRow && cloudRow.checksum) {
-            const localHash = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : null;
-            if (localHash && localHash !== cloudRow.checksum) {
-                window.CloudSync.pendingConflict = {
-                    localSave: saveData,
-                    cloudSave: cloudRow.save_data,
-                    conflict: { hasConflict: true, diffs: [], localHash, cloudHash: cloudRow.checksum },
-                    user
-                };
-                window.cloudShowConflict?.();
-                throw new Error(window.t('Conflit détecté : la sauvegarde cloud a été modifiée par un autre appareil. Résolvez le conflit avant d\'envoyer.'));
-            }
+
+        let saveData;
+        try {
+            saveData = JSON.parse(localSave);
+        } catch (error) {
+            throw new Error(window.t('La sauvegarde locale est illisible : rien n\'a été envoyé.'));
         }
-        
-        const checksum = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : '';
-        const { error } = await client.from('player_saves').upsert({
-            user_id: user.id,
-            save_data: saveData,
-            save_version: saveData.saveVersion || 13,
-            checksum,
-            device_id: window.getDeviceId(),
-            updated_at: new Date().toISOString()
-        }, { onConflict: 'user_id' });
-        if (error) throw error;
-        
+        saveData.hasSavedProgress = true;
+
+        // AUD-02 : l'état cloud est lu avec gestion d'erreur complète ; l'envoi est interrompu
+        // si l'état distant ne peut pas être vérifié ou s'il diverge de la copie locale.
+        await guardedUpload(client, user, saveData, 'conflict');
+
         const { error: deviceError } = await client.from('player_devices').upsert({
             user_id: user.id,
             device_id: window.getDeviceId(),
@@ -388,7 +486,8 @@
         if (error) throw error;
         if (!data) throw new Error(window.t('Aucune sauvegarde cloud trouvée pour ce compte.'));
         
-        const save = data.save_data;
+        // La sauvegarde cloud peut être migrée (format v12) : réassignation requise.
+        let save = data.save_data;
         if (!save || typeof save !== 'object' || Array.isArray(save)) {
             throw new Error(window.t('La sauvegarde cloud a un format invalide ; la progression locale est conservée.'));
         }
@@ -457,10 +556,11 @@
         if (!user) throw new Error(window.t('Connectez-vous pour résoudre le conflit.'));
         
         const localSave = await readSaveRecordWithFallback('dungeonsSave');
-        const { data: cloudData } = await client.from('player_saves')
-            .select('save_data, updated_at')
+        const { data: cloudData, error: cloudReadError } = await client.from('player_saves')
+            .select('save_data, checksum, updated_at')
             .eq('user_id', user.id)
             .maybeSingle();
+        if (cloudReadError) throw new Error(describeCloudStateError(cloudReadError));
         
         let finalSave;
         if (choice === 'local') {
@@ -521,10 +621,13 @@
         const { error } = await client.from('player_saves').upsert({
             user_id: user.id,
             save_data: finalSave,
+            save_version: finalSave.saveVersion || 13,
+            checksum: window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(finalSave)) : '',
+            device_id: window.getDeviceId(),
             updated_at: new Date().toISOString()
         }, { onConflict: 'user_id' });
         if (error) throw error;
-        
+
         if (!loadGameSave(finalSaveStr, { skipFallbackSaveSync: true })) {
             throw new Error(window.t('La sauvegarde résolue n\'a pas pu être activée.'));
         }
@@ -673,6 +776,7 @@
     });
 
     function initCloudSave() {
+        sanitizeStoredGuestLink();
         attachAuthStateListener();
         getSupabaseClient().then(client => {
             client.auth.getSession().then(({ data: { session } }) => {
