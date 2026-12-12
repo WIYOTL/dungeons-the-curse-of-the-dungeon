@@ -380,6 +380,13 @@
                         this._setStatus('conflict');
                         throw new Error('CONFLICT_DETECTED');
                     }
+                    if (cloudRow && cloudRow.checksum && cloudRow.checksum === checksum) {
+                        // La sauvegarde distante est déjà identique : ne pas réécrire ni
+                        // gonfler l'historique à chaque synchronisation automatique.
+                        this.lastSyncAt = Date.now();
+                        this._setStatus('idle');
+                        return { success: true, action: 'none' };
+                    }
                     const { error: saveError } = await client.from('player_saves').upsert({
                         user_id: user.id,
                         save_data: saveToUpload,

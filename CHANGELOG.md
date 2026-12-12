@@ -1,6 +1,6 @@
 # Changelog
 
-## V1.2.1 — Security & Save Reliability Update
+## V1.2.1 — Security & Save Reliability Update - 12 decembre 2026
 
 ### Corrections
 - Mot de passe supprimé du stockage persistant : la liaison d'un compte invité n'enregistre plus que l'adresse e-mail dans `dungeons_guest_link_pending` (le mot de passe y était conservé en clair) ; la liaison reste finalisée à la connexion suivante, et les entrées écrites par la V1.2.0 sont assainies au démarrage (mot de passe retiré, e-mail conservé, progression intacte)
@@ -10,9 +10,12 @@
 - Vérification de conflit réparée : `cloudUploadSave` appelait `window.CloudSync.filterVolatile`, qui n'était pas exportée — la comparaison avant envoi plantait dès qu'une ligne cloud avec checksum existait ; la fonction est désormais exposée
 - Erreurs de lecture cloud propagées également dans la résolution de conflit et la liaison invité : un échec réseau ne supprime plus le mode invité ni la liaison en attente, et les deux sauvegardes restent intactes
 - Les sauvegardes envoyées (liaison invité, résolution de conflit) portent désormais checksum, version de sauvegarde et identifiant d'appareil, afin que les envois suivants puissent vérifier l'état distant
+- Suppression de compte complète : les trois slots de sauvegarde locale (`dungeonsSaveSlot0-2`) sont désormais purgés du stockage local et de la copie IndexedDB, conformément à la politique de confidentialité (seule la sauvegarde principale l'était)
+- Les identifiants mémorisés pour la vérification d'e-mail sont abandonnés après une connexion manuelle ou une déconnexion : ils ne peuvent plus être rejoués sur un autre compte via « J'ai vérifié mon e-mail »
+- Synchronisation automatique allégée : une sauvegarde cloud déjà identique n'est plus réécrite ni ajoutée à l'historique à chaque synchronisation (la table d'historique ne grossit plus sans borne)
 
 ### Tests
-- Nouvelle suite `test/security-v121.test.js` : aucun mot de passe persisté (inscription, connexion, liaison invité, assainissement des données V1.2.0), et les six scénarios d'envoi cloud (lecture réussie, absence de sauvegarde, erreur réseau, erreur de permission, erreur serveur, sauvegarde distante plus récente)
+- Nouvelle suite `test/security-v121.test.js` : aucun mot de passe persisté (inscription, connexion, liaison invité, assainissement des données V1.2.0), les six scénarios d'envoi cloud (lecture réussie, absence de sauvegarde, erreur réseau, erreur de permission, erreur serveur, sauvegarde distante plus récente), la migration d'une sauvegarde cloud v12, l'export `filterVolatile`, la purge des slots à la suppression de compte, le saut des synchronisations identiques, l'oubli des identifiants de vérification obsolètes et la présence d'une traduction anglaise pour chaque message cloud
 
 ### Maintenance
 - Cache du service worker renouvelé (v18) pour servir le shell de la V1.2.1

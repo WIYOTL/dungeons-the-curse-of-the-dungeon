@@ -296,6 +296,9 @@
         const client = await getSupabaseClient();
         const { data, error } = await client.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        // Identifiants de vérification obsolètes : ils appartenaient à une inscription
+        // antérieure et ne doivent plus être rejoués pour un autre compte.
+        pendingVerificationCredentials = null;
         setCloudStatus(window.t('Connecté : ') + data.user.email + window.t('.'));
         showNotification(window.t('Connexion cloud réussie.'));
         attachAuthStateListener();
@@ -345,6 +348,7 @@
         const client = await getSupabaseClient();
         const { error } = await client.auth.signOut();
         if (error) throw error;
+        pendingVerificationCredentials = null;
         localStorage.removeItem('dungeons_guest_mode');
         setCloudStatus(window.t('Déconnecté. La sauvegarde locale reste disponible.'));
         showNotification(window.t('Déconnexion cloud effectuée.'));
@@ -664,9 +668,17 @@
         localStorage.removeItem('dungeonsSettings');
         localStorage.removeItem('dungeons_guest_link_pending');
         localStorage.removeItem('dungeonsSyncQueue');
+        // Les slots de sauvegarde contiennent aussi une progression locale : la
+        // politique de confidentialité promet leur suppression avec le compte.
+        for (let slot = 0; slot < 3; slot++) {
+            localStorage.removeItem('dungeonsSaveSlot' + slot);
+        }
         try {
             if (window.deleteFallbackSaveRecord) {
                 await window.deleteFallbackSaveRecord('dungeonsSave');
+                for (let slot = 0; slot < 3; slot++) {
+                    await window.deleteFallbackSaveRecord('dungeonsSaveSlot' + slot);
+                }
             }
         } catch (e) { console.warn('Impossible de purger la sauvegarde IndexedDB :', e); }
         try {

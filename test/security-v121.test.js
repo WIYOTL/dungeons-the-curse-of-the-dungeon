@@ -79,7 +79,14 @@ function buildHarness({ localSave = null, client = null, stored = {}, overrides 
         }
     };
     sandbox.window.migrateV116ToV120 = save => (save && save.saveVersion === 13 ? save : { ...save, saveVersion: 13 });
+    // cloud-save appelle certains helpers en direct et d'autres via window ;
+    // cloud-sync les appelle via window : ils sont exposés aux deux endroits.
+    for (const name of ['readSaveRecordWithFallback', 'persistSaveRecord', 'loadGameSave', 'saveGameAndWait',
+        'resetGameData', 'validateImportedSave', 'renderOwnedSkins', 'renderPhase3']) {
+        sandbox.window[name] = sandbox[name];
+    }
     Object.assign(sandbox, overrides);
+    Object.assign(sandbox.window, overrides);
 
     vm.createContext(sandbox);
     // Le module cloud-save charge le SDK via un import dynamique CDN : il est acheminé
@@ -426,4 +433,100 @@ test('regression: CloudSync.filterVolatile is exported and the checksum comparis
     const hash = sync.computeHash(sync.filterVolatile({ gold: 42, savedAt: 'x' }));
     assert.match(hash, /^[0-9a-f]{8}$/);
     assert.equal(hash, sync.computeHash(sync.filterVolatile({ savedAt: 'x', gold: 42 })));
+});
+
+// --- Audit supplémentaire V1.2.1 ------------------------------------------------
+
+test('audit: account deletion also purges the three local save slots (localStorage and IndexedDB)', async () => {
+    const fallbackDeletes = [];
+    const { client, calls } = makeClient({ cloudRow: null });
+    const harness = buildHarness({
+        client,
+        localSave: { saveVersion: 13, gold: 5 },
+        stored: {
+            dungeonsSave: JSON.stringify({ saveVersion: 13 }),
+            dungeonsSaveSlot0: JSON.stringify({ saveVersion: 13, gold: 1 }),
+            dungeonsSaveSlot1: JSON.stringify({ saveVersion: 13, gold: 2 }),
+            dungeonsSaveSlot2: JSON.stringify({ saveVersion: 13, gold: 3 }),
+            dungeonsSettings: '{}'
+        },
+        overrides: {
+            deleteFallbackSaveRecord: async key => { fallbackDeletes.push(key); return true; }
+        }
+    });
+
+    await harness.window.cloudDeleteAccount();
+
+    for (const key of ['dungeonsSave', 'dungeonsSaveSlot0', 'dungeonsSaveSlot1', 'dungeonsSaveSlot2', 'dungeonsSettings']) {
+        assert.equal(harness.store.has(key), false, `${key} must be removed from localStorage`);
+    }
+    assert.deepEqual(
+        fallbackDeletes.sort(),
+        ['dungeonsSave', 'dungeonsSaveSlot0', 'dungeonsSaveSlot1', 'dungeonsSaveSlot2'],
+        'slot fallback copies are purged from IndexedDB'
+    );
+    assert.equal(saveUpsertOf(calls), null);
+});
+
+test('audit: automatic sync does not rewrite a cloud save that is already identical', async () => {
+    const localSave = { saveVersion: 13, gold: 42, hasSavedProgress: true, savedAt: '2026-12-09T10:00:00.000Z' };
+    const probe = buildHarness({ localSave });
+    const checksum = probe.window.CloudSync.computeHash(probe.window.CloudSync.filterVolatile(localSave));
+    const { client, calls } = makeClient({
+        cloudRow: { save_data: localSave, checksum, device_id: 'other-device', updated_at: '2026-12-09T10:00:00.000Z' }
+    });
+    const harness = buildHarness({ client, localSave });
+
+    const result = await harness.window.CloudSync.syncNow();
+
+    assert.deepEqual(calls.upserts, [], 'identical remote state is not rewritten');
+    assert.equal(result.action, 'none');
+    assert.equal(result.success, true);
+    assert.equal(harness.window.CloudSync.getStatus().status, 'idle');
+    assert.equal(harness.notifications.includes('Synchronisation terminée'), false, 'no noisy notification for a no-op sync');
+});
+
+test('audit: sign-in with another account discards remembered verification credentials', async () => {
+    let signInAttempts = 0;
+    const { client } = makeClient({
+        signUpImpl: async () => ({ data: { session: null, user: { id: 'user-1' } }, error: null })
+    });
+    const originalSignIn = client.auth.signInWithPassword.bind(client.auth);
+    client.auth.signInWithPassword = async credentials => {
+        signInAttempts++;
+        return originalSignIn(credentials);
+    };
+    const harness = buildHarness({ client, stored: { dungeons_guest_mode: 'true' } });
+
+    // Inscription A (sans session immédiate) : des identifiants sont mémorisés.
+    harness.el('cf-signup-email').value = 'a@example.test';
+    harness.el('cf-signup-password').value = PASSWORD;
+    await harness.window.cloudSignUp();
+
+    // Connexion manuelle au compte B : les identifiants mémorisés doivent être abandonnés.
+    harness.el('cloud-email').value = 'b@example.test';
+    harness.el('cloud-password').value = PASSWORD;
+    await harness.window.cloudSignIn();
+
+    // « J'ai vérifié mon e-mail » ne doit plus rejouer les identifiants du compte A.
+    await harness.window.cloudCheckEmailVerification();
+
+    assert.equal(signInAttempts, 1, 'only the manual sign-in attempts a password sign-in');
+    assert.match(harness.el('cloud-save-status').textContent, /E-mail non encore vérifié/);
+});
+
+test('audit: every cloud status message has an English translation', () => {
+    const i18n = fs.readFileSync(path.join(root, 'js/i18n.js'), 'utf8');
+    const english = new Set();
+    for (const m of i18n.matchAll(/\['((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\]/g)) {
+        english.add(m[1].replace(/\\'/g, "'"));
+    }
+    for (const file of ['js/cloud-save.js', 'js/cloud-sync.js']) {
+        const src = fs.readFileSync(path.join(root, file), 'utf8');
+        for (const m of src.matchAll(/\bt\(\s*'((?:[^'\\]|\\.)*)'/g)) {
+            const key = m[1].replace(/\\'/g, "'");
+            if (!key.trim() || /^[.()…]$/.test(key)) continue;
+            assert.ok(english.has(key), `missing EN translation for: ${key}`);
+        }
+    }
 });
