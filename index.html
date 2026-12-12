@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <title>Dungeons: The Curse of the Dungeon — V1.1.6</title>
+    <title>Dungeons: The Curse of the Dungeon — V1.2.0</title>
     <meta name="theme-color" content="#060709">
     <meta name="description" content="Explorez les donjons, relevez des défis seedés et complétez la campagne dans ce jeu d’action gratuit.">
     <link rel="icon" href="./icons/dungeon-192.png" type="image/png">
@@ -176,6 +176,7 @@
             transition-duration: 0.01ms !important;
         }
         [hidden] { display: none !important; }
+        .hidden { display: none !important; }
         .tutorial-dialog {
             position: fixed;
             inset: 0;
@@ -530,6 +531,24 @@
             font-weight: 800;
             letter-spacing: .12em;
         }
+        .title-account-btn {
+            justify-content: center;
+            gap: 6px;
+            width: 100%;
+            min-height: 34px;
+            margin: 0 0 8px;
+            padding: 6px 10px;
+            font-size: .72rem;
+            letter-spacing: .1em;
+            text-align: center;
+            background: linear-gradient(135deg, rgba(102, 252, 241, .14), rgba(102, 252, 241, .05));
+        }
+        .title-account-btn:hover:not(:disabled) {
+            transform: none;
+        }
+        @media (max-width: 380px) {
+            .title-account-btn { font-size: .66rem; min-height: 32px; margin-bottom: 6px; }
+        }
         .title-language {
             display: flex;
             align-items: center;
@@ -873,6 +892,138 @@
         .options-actions .btn-ui {
             flex: 1;
             justify-content: center;
+        }
+        #account-screen .account-card {
+            width: min(600px, 100%);
+        }
+        #account-screen .account-actions {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 14px;
+        }
+        #account-screen .account-actions .btn-ui {
+            width: 100%;
+            justify-content: center;
+            text-align: center;
+            padding: 10px 14px;
+            font-size: .88rem;
+            letter-spacing: .08em;
+        }
+        #account-screen .account-actions .btn-ui:hover:not(:disabled) {
+            transform: none;
+        }
+        #account-screen .account-actions .btn-wide {
+            grid-column: 1 / -1;
+        }
+        #account-screen label {
+            display: block;
+            margin: 14px 0 6px;
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--df-bone);
+            opacity: .85;
+        }
+        #account-screen input[type="email"],
+        #account-screen input[type="password"] {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            font-size: .95rem;
+            color: #fff;
+            background: #0b0c10;
+            border: 1px solid rgba(69, 162, 158, .65);
+            border-radius: 6px;
+            outline: none;
+            min-height: 44px;
+        }
+        #account-screen input[type="email"]:focus,
+        #account-screen input[type="password"]:focus {
+            border-color: #66fcf1;
+            box-shadow: 0 0 10px rgba(102, 252, 241, .25);
+        }
+        #account-screen .account-actions {
+            margin-top: 18px;
+        }
+        #account-screen .account-actions + label,
+        #account-screen input + label {
+            margin-top: 14px;
+        }
+        #account-screen .btn-account-primary {
+            color: var(--df-gold-light);
+            background: linear-gradient(135deg, #3a2c20, #1c1613);
+            border-color: var(--df-gold);
+            font-weight: 700;
+        }
+        #account-screen .btn-account-primary:hover:not(:disabled) {
+            color: #ffe9b8;
+            background: linear-gradient(135deg, #4a3624, #241c15);
+            border-color: var(--df-gold-light);
+            box-shadow: 0 0 14px rgba(184, 154, 90, .18), 0 5px 14px rgba(0, 0, 0, .4);
+        }
+        #account-screen .btn-account-secondary {
+            font-size: .8rem;
+        }
+        #account-screen .btn-danger {
+            background: linear-gradient(135deg, #4a1d22, #211012);
+            border-color: var(--df-red-bright);
+            color: #ffd9d9;
+            font-weight: 700;
+        }
+        #account-screen .btn-danger:hover:not(:disabled) {
+            background: linear-gradient(135deg, #6b2a31, #2c1518);
+            border-color: #ff8484;
+            color: #fff;
+            box-shadow: 0 0 14px rgba(166, 59, 59, .25), 0 5px 14px rgba(0, 0, 0, .4);
+        }
+        #account-screen .account-group-title {
+            margin: 18px 0 0;
+            font-size: .7rem;
+            font-weight: 800;
+            letter-spacing: .16em;
+            color: var(--df-bone);
+            opacity: .75;
+            text-transform: uppercase;
+        }
+        #account-screen .account-danger {
+            margin-top: 18px;
+            padding: 12px;
+            border: 1px solid rgba(166, 59, 59, .55);
+            border-radius: 6px;
+            background: rgba(118, 36, 43, .14);
+        }
+        #account-screen .account-danger .btn-ui {
+            width: 100%;
+            justify-content: center;
+        }
+        #account-screen .account-danger-title {
+            margin-bottom: 8px;
+            font-size: .66rem;
+            font-weight: 800;
+            letter-spacing: .16em;
+            color: #e08585;
+            text-transform: uppercase;
+            text-align: center;
+        }
+        #account-screen .account-footer-actions {
+            margin-top: 20px;
+            padding-top: 14px;
+            border-top: 1px solid rgba(69, 162, 158, 0.35);
+        }
+        #account-screen #cloud-save-status {
+            margin-top: 4px;
+            padding: 8px 12px;
+            border-left: 3px solid var(--df-gold);
+            border-radius: 0 6px 6px 0;
+            background: rgba(184, 154, 90, .08);
+        }
+        @media (max-width: 480px) {
+            #account-screen .account-actions {
+                grid-template-columns: 1fr;
+            }
         }
         .options-footer {
             margin-top: 22px;
@@ -3855,6 +4006,7 @@
         </section>
         </div>
         <footer class="title-legal">
+            <button class="btn-ui title-account-btn" onclick="openAccountScreen()">COMPTE JOUEUR <span aria-hidden="true">👤</span></button>
             <label class="title-language" for="language-select-title">
                 <span>Langue</span>
                 <select id="language-select-title" data-language-select aria-label="Sélectionner la langue">
@@ -3862,7 +4014,7 @@
                     <option value="en">English</option>
                 </select>
             </label>
-            <div class="title-edition"><span>WEB EDITION</span><span>V1.1.6</span></div>
+            <div class="title-edition"><span>WEB EDITION</span><span>V1.2.0</span></div>
             <div class="title-legal-note">Wiyotl est une marque déposée.<br>Tous droits réservés.</div>
             <nav class="title-legal-links" aria-label="Informations et assistance">
                 <a href="./privacy.html">Confidentialité</a>
@@ -3962,32 +4114,18 @@
                     </div>
                 </section>
 
-                <section class="options-card">
+<section class="options-card">
                     <h3>💾 SAUVEGARDE</h3>
                     <div class="options-actions">
                         <button class="btn-ui" onclick="saveFromOptions()">SAUVEGARDER MAINTENANT</button>
                         <button class="btn-ui" onclick="confirmResetSave()">RÉINITIALISER LA SAUVEGARDE</button>
                     </div>
-                    <div id="cloud-save-section"><h3>☁️ SAUVEGARDE CLOUD</h3>
-                    <p id="cloud-save-status" aria-live="polite">Non connecté. Configurez Supabase pour activer la synchronisation.</p>
-                    <label for="cloud-email">E-mail</label>
-                    <input id="cloud-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">
-                    <label for="cloud-password">Mot de passe</label>
-                    <input id="cloud-password" type="password" autocomplete="current-password" minlength="8">
-                    <div class="options-actions">
-                        <button class="btn-ui" onclick="cloudSignUp()">CRÉER UN COMPTE</button>
-                        <button class="btn-ui" onclick="cloudSignIn()">SE CONNECTER</button>
-                        <button class="btn-ui" onclick="cloudSignOut()">SE DÉCONNECTER</button>
-                        <button class="btn-ui" onclick="cloudUploadSave()">ENVOYER LA SAUVEGARDE LOCALE</button>
-                        <button class="btn-ui" onclick="cloudDownloadSave()">CHARGER LA SAUVEGARDE CLOUD</button>
-                    </div>
-                    <small>Le chargement cloud remplace la progression locale après validation. Aucun écrasement automatique.</small></div>
                 </section>
 
                 <section class="options-card">
                     <h3>📊 INFORMATIONS</h3>
                     <div class="options-info">
-                        <div>Dungeons : The Curse of The Dungeon <span>Ver. 1.1.6</span></div>
+                        <div>Dungeons : The Curse of The Dungeon <span>Ver. 1.2.0</span></div>
                         <div>Développeur <span>Wiyotl</span></div>
                         <div>Mondes <span>3</span></div>
                         <div>Niveaux <span>21</span></div>
@@ -4001,6 +4139,124 @@
     </div>
 
     <!-- SECONDARY MISSIONS SCREEN -->
+    <div id="account-screen" class="overlay-screen hidden">
+        <h2 class="options-title">👤 COMPTE JOUEUR</h2>
+        <section class="options-card account-card">
+            <div id="cloud-save-section">
+                <h3>☁️ SAUVEGARDE CLOUD</h3>
+                <p id="cloud-save-status" aria-live="polite">Non connecté. Configurez Supabase pour activer la synchronisation.</p>
+
+                <div id="cloud-hub-screen" class="hidden">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary" onclick="cloudShowSignIn()">SE CONNECTER</button>
+                        <button class="btn-ui btn-account-primary" onclick="cloudShowSignUp()">CRÉER UN COMPTE</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudShowForgotPassword()">MOT DE PASSE OUBLIÉ</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudEnableGuestMode()">MODE INVITÉ</button>
+                    </div>
+                    <div class="account-danger">
+                        <div class="account-danger-title">ZONE SENSIBLE</div>
+                        <button class="btn-ui btn-danger" onclick="cloudDeleteAccount()">SUPPRIMER LE COMPTE</button>
+                    </div>
+                </div>
+
+                <div id="cloud-signin-screen" class="hidden">
+                    <label for="cloud-email">E-mail</label>
+                    <input id="cloud-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">
+                    <label for="cloud-password">Mot de passe</label>
+                    <input id="cloud-password" type="password" autocomplete="current-password" minlength="8">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudSignIn()">SE CONNECTER</button>
+                        <button class="btn-ui btn-account-secondary" onclick="cloudShowSignUp()">CRÉER UN COMPTE</button>
+                        <button class="btn-ui btn-account-secondary" onclick="cloudShowForgotPassword()">MOT DE PASSE OUBLIÉ</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudShowHub()">RETOUR</button>
+                    </div>
+                </div>
+
+                <div id="cloud-signup-screen" class="hidden">
+                    <label for="cf-signup-email">E-mail</label>
+                    <input id="cf-signup-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">
+                    <label for="cf-signup-password">Mot de passe (min 8 caractères)</label>
+                    <input id="cf-signup-password" type="password" autocomplete="new-password" minlength="8">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudSignUp()">CRÉER LE COMPTE</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudShowSignIn()">RETOUR CONNEXION</button>
+                    </div>
+                </div>
+
+                <div id="cloud-verify-email-screen" class="hidden">
+                    <p>Un e-mail de vérification a été envoyé. Vérifiez votre boîte de réception.</p>
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudCheckEmailVerification()">J'AI VÉRIFIÉ MON E-MAIL</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudShowSignIn()">RETOUR CONNEXION</button>
+                    </div>
+                </div>
+
+                <div id="cloud-reset-password-screen" class="hidden">
+                    <label for="cf-reset-email">E-mail</label>
+                    <input id="cf-reset-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudRequestPasswordReset()">ENVOYER LIEN DE RÉINITIALISATION</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudShowSignIn()">RETOUR CONNEXION</button>
+                    </div>
+                </div>
+
+                <div id="cloud-update-password-screen" class="hidden">
+                    <label for="cloud-new-password">Nouveau mot de passe (min 8 caractères)</label>
+                    <input id="cloud-new-password" type="password" autocomplete="new-password" minlength="8">
+                    <label for="cloud-confirm-password">Confirmer le mot de passe</label>
+                    <input id="cloud-confirm-password" type="password" autocomplete="new-password" minlength="8">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudUpdatePassword()">METTRE À JOUR</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudOpenAccount()">ANNULER</button>
+                    </div>
+                </div>
+
+                <div id="cloud-guest-screen" class="hidden">
+                    <p>Vous êtes en mode invité. Votre progression est stockée localement uniquement.</p>
+                    <p>Créez un compte pour lier cette progression et la synchroniser entre appareils :</p>
+                    <label for="cf-link-email">E-mail</label>
+                    <input id="cf-link-email" type="email" autocomplete="email" placeholder="vous@exemple.fr">
+                    <label for="cf-link-password">Mot de passe (min 8 caractères)</label>
+                    <input id="cf-link-password" type="password" autocomplete="new-password" minlength="8">
+                    <div class="account-actions">
+                        <button class="btn-ui btn-account-primary btn-wide" onclick="cloudLinkGuestAccount()">LIER UN COMPTE</button>
+                        <button class="btn-ui btn-account-secondary btn-wide" onclick="cloudSignOut()">QUITTER LE MODE INVITÉ</button>
+                    </div>
+                </div>
+
+                <div id="cloud-account-screen" class="hidden">
+                    <div class="account-group-title">SAUVEGARDE</div>
+                    <div class="account-actions">
+                        <button class="btn-ui" onclick="cloudUploadSave()">ENVOYER LA SAUVEGARDE LOCALE</button>
+                        <button class="btn-ui" onclick="cloudDownloadSave()">CHARGER LA SAUVEGARDE CLOUD</button>
+                    </div>
+                    <div class="account-group-title">COMPTE</div>
+                    <div class="account-actions">
+                        <button class="btn-ui btn-wide" onclick="cloudShowUpdatePassword()">CHANGER LE MOT DE PASSE</button>
+                        <button class="btn-ui btn-wide" onclick="cloudSignOut()">SE DÉCONNECTER</button>
+                    </div>
+                    <div class="account-danger">
+                        <div class="account-danger-title">ZONE SENSIBLE</div>
+                        <button class="btn-ui btn-danger" onclick="cloudDeleteAccount()">SUPPRIMER LE COMPTE</button>
+                    </div>
+                </div>
+
+                <div id="cloud-conflict-screen" class="hidden">
+                    <p>Conflit détecté entre la sauvegarde locale et la sauvegarde cloud.</p>
+                    <div class="account-actions">
+                        <button class="btn-ui" onclick="cloudResolveConflict('local')">GARDER LOCALE</button>
+                        <button class="btn-ui" onclick="cloudResolveConflict('cloud')">GARDER CLOUD</button>
+                        <button class="btn-ui btn-wide" onclick="cloudResolveConflict('merge')">FUSIONNER</button>
+                    </div>
+                </div>
+
+                <small>Une fois connecté, la synchronisation peut se faire automatiquement. En cas de conflit, vous choisissez quelle sauvegarde conserver.</small>
+            </div>
+            <div class="account-actions account-footer-actions">
+                <button class="btn-ui btn-account-secondary btn-wide" onclick="closeAccountScreen()">RETOURNER AU MENU</button>
+            </div>
+        </section>
+    </div>
     <div id="missions-screen" class="overlay-screen hidden">
         <div class="missions-panel">
             <h2 class="missions-title">MISSIONS SECONDAIRES</h2>
@@ -4457,6 +4713,7 @@
 <script src="js/game-core.js"></script>
 <script src="js/save-progression.js"></script>
 <script src="js/game-runtime.js"></script>
+<script src="js/cloud-sync.js"></script>
 <script src="js/cloud-save.js"></script>
 <script src="js/onboarding.js"></script>
 <script src="js/pwa.js"></script>

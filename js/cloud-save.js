@@ -1,5 +1,6 @@
 (function () {
     let supabaseClientPromise = null;
+    let authStateListenerAttached = false;
 
     function setCloudStatus(message) {
         const status = document.getElementById('cloud-save-status');
@@ -10,7 +11,7 @@
         const config = window.DUNGEONS_SUPABASE_CONFIG;
         if (!config || !/^https:\/\/[^/]+\.supabase\.co\/?$/.test(config.url || '')
             || typeof config.anonKey !== 'string' || config.anonKey.length < 20) {
-            throw new Error(window.t('Supabase n’est pas configuré. Renseignez l’URL du projet et sa clé anon publique dans js/supabase-config.js.'));
+            throw new Error(window.t('Supabase n\'est pas configuré. Renseignez l\'URL du projet et sa clé anon publique dans js/supabase-config.js.'));
         }
         return config;
     }
@@ -30,35 +31,166 @@
         return supabaseClientPromise;
     }
 
+    window.getSupabaseClient = getSupabaseClient;
+
+    const CREDENTIAL_PAIRS = [
+        ['cloud-email', 'cloud-password'],
+        ['cf-signup-email', 'cf-signup-password'],
+        ['cf-link-email', 'cf-link-password']
+    ];
+
     function credentialsFromForm() {
-        const email = document.getElementById('cloud-email')?.value.trim();
-        const password = document.getElementById('cloud-password')?.value;
-        if (!email || !password) throw new Error(window.t('Saisissez votre e-mail et votre mot de passe.'));
-        return { email, password };
+        let fallback = null;
+        for (const [emailId, passwordId] of CREDENTIAL_PAIRS) {
+            const emailInput = document.getElementById(emailId);
+            const passwordInput = document.getElementById(passwordId);
+            const email = emailInput?.value.trim() || '';
+            const password = passwordInput?.value || '';
+            if (!email || !password) continue;
+            const screen = emailInput?.closest('[id^="cloud-"]');
+            if (screen && !screen.classList.contains('hidden')) return { email, password };
+            if (!fallback) fallback = { email, password };
+        }
+        if (fallback) return fallback;
+        throw new Error(window.t('Saisissez votre e-mail et votre mot de passe.'));
+    }
+
+    function friendlyCloudError(message) {
+        if (!message || typeof message !== 'string') return message;
+        if (/Error sending .*email/i.test(message)) {
+            return window.t('L\'envoi de l\'e-mail a échoué côté Supabase (service d\'e-mails saturé ou non configuré). Réessayez dans quelques minutes ; en attendant, votre progression reste sauvegardée localement.');
+        }
+        if (/rate limit/i.test(message)) {
+            return window.t('Trop d\'e-mails envoyés en peu de temps. Attendez quelques minutes avant de réessayer.');
+        }
+        if (/Invalid login credentials/i.test(message)) {
+            return window.t('E-mail ou mot de passe incorrect.');
+        }
+        if (/Email not confirmed/i.test(message)) {
+            return window.t('E-mail non encore vérifié. Vérifiez votre boîte de réception.');
+        }
+        if (/User already registered/i.test(message)) {
+            return window.t('Un compte existe déjà avec cet e-mail. Utilisez « Se connecter » ou « Mot de passe oublié ».');
+        }
+        if (/Signups not allowed/i.test(message)) {
+            return window.t('Les nouvelles inscriptions sont désactivées sur ce serveur.');
+        }
+        return message;
     }
 
     async function runCloudAction(action) {
         try {
             await action();
         } catch (error) {
+            const message = friendlyCloudError(error.message);
             console.error(window.t('Échec de la sauvegarde cloud :'), error);
-            setCloudStatus(error.message || window.t('Échec de l’opération cloud.'));
-            showNotification(error.message || window.t('Échec de l’opération cloud.'));
+            setCloudStatus(message || window.t('Échec de l\'opération cloud.'));
+            showNotification(message || window.t('Échec de l\'opération cloud.'));
         }
+    }
+
+    async function updateAuthUI() {
+        let user = null;
+        try {
+            const client = await getSupabaseClient();
+            ({ data: { user } } = await client.auth.getUser());
+        } catch (error) {
+            hideAllAuthScreens();
+            const hubScreen = document.getElementById('cloud-hub-screen');
+            if (hubScreen) hubScreen.classList.remove('hidden');
+            setCloudStatus(error.message || window.t('Supabase n\'est pas configuré.'));
+            return;
+        }
+        const isGuest = !user && localStorage.getItem('dungeons_guest_mode') === 'true';
+        
+        const hubScreen = document.getElementById('cloud-hub-screen');
+        const signInScreen = document.getElementById('cloud-signin-screen');
+        const signUpScreen = document.getElementById('cloud-signup-screen');
+        const accountScreen = document.getElementById('cloud-account-screen');
+        const guestScreen = document.getElementById('cloud-guest-screen');
+        const resetPasswordScreen = document.getElementById('cloud-reset-password-screen');
+        const updatePasswordScreen = document.getElementById('cloud-update-password-screen');
+        const verifyEmailScreen = document.getElementById('cloud-verify-email-screen');
+        const conflictScreen = document.getElementById('cloud-conflict-screen');
+
+        if (user) {
+            hideAllAuthScreens();
+            if (accountScreen) accountScreen.classList.remove('hidden');
+            setCloudStatus(window.t('Connecté en tant que ') + user.email);
+        } else if (isGuest) {
+            hideAllAuthScreens();
+            if (guestScreen) guestScreen.classList.remove('hidden');
+            setCloudStatus(window.t('Mode invité — progression locale uniquement'));
+        } else {
+            hideAllAuthScreens();
+            if (hubScreen) hubScreen.classList.remove('hidden');
+            setCloudStatus(window.t('Non connecté'));
+        }
+    }
+
+    window.cloudRefreshAccountUI = () => {
+        updateAuthUI();
+    };
+
+    function hideAllAuthScreens() {
+        const screens = [
+            'cloud-hub-screen', 'cloud-signin-screen', 'cloud-signup-screen', 'cloud-account-screen',
+            'cloud-guest-screen', 'cloud-reset-password-screen', 'cloud-update-password-screen',
+            'cloud-verify-email-screen', 'cloud-conflict-screen'
+        ];
+        screens.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        });
+    }
+
+    function showConflictScreen() {
+        hideAllAuthScreens();
+        const conflictScreen = document.getElementById('cloud-conflict-screen');
+        if (conflictScreen) conflictScreen.classList.remove('hidden');
+        setCloudStatus(window.t('Conflit entre la sauvegarde locale et la sauvegarde cloud : choisissez comment le résoudre.'));
+    }
+
+    window.cloudShowConflict = showConflictScreen;
+
+    function attachAuthStateListener() {
+        if (authStateListenerAttached) return;
+        getSupabaseClient().then(client => {
+            client.auth.onAuthStateChange((event, session) => {
+                updateAuthUI();
+                if (event === 'SIGNED_IN' && session) {
+                    window.CloudSync?.scheduleSync?.();
+                }
+                if (event === 'SIGNED_OUT' && window.CloudSync) {
+                    window.CloudSync.pendingConflict = null;
+                }
+            });
+        }).catch(() => {});
+        authStateListenerAttached = true;
     }
 
     window.cloudSignUp = () => runCloudAction(async () => {
         const { email, password } = credentialsFromForm();
+        if (password.length < 8) {
+            throw new Error(window.t('Le mot de passe doit contenir au moins 8 caractères.'));
+        }
         const client = await getSupabaseClient();
         const { data, error } = await client.auth.signUp({ email, password });
         if (error) throw error;
-        const message = data.session
-            ? window.t('Compte créé et connecté : ') + email + window.t('.')
-            : window.t('Compte créé pour ') + email + window.t('. Vérifiez votre e-mail pour confirmer l\'inscription.');
-        setCloudStatus(message);
-        showNotification(data.session
-            ? window.t('Compte créé et connecté : ') + email + window.t('.')
-            : window.t('Compte créé pour ') + email + window.t('. Vérifiez votre e-mail pour confirmer l\'inscription.'));
+        
+        if (data.session) {
+            setCloudStatus(window.t('Compte créé et connecté : ') + email + window.t('.'));
+            showNotification(window.t('Compte créé et connecté : ') + email + window.t('.'));
+            attachAuthStateListener();
+            updateAuthUI();
+        } else {
+            pendingVerificationCredentials = { email, password };
+            hideAllAuthScreens();
+            const verifyScreen = document.getElementById('cloud-verify-email-screen');
+            if (verifyScreen) verifyScreen.classList.remove('hidden');
+            setCloudStatus(window.t('Compte créé pour ') + email + window.t('. Vérifiez votre e-mail pour confirmer l\'inscription.'));
+            showNotification(window.t('Compte créé pour ') + email + window.t('. Vérifiez votre e-mail pour confirmer l\'inscription.'));
+        }
     });
 
     window.cloudSignIn = () => runCloudAction(async () => {
@@ -66,29 +198,179 @@
         const client = await getSupabaseClient();
         const { data, error } = await client.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        setCloudStatus(window.t('Connecté : ') + data.user.email + window.t('. Choisissez explicitement l’envoi ou le chargement.'));
+        setCloudStatus(window.t('Connecté : ') + data.user.email + window.t('.'));
         showNotification(window.t('Connexion cloud réussie.'));
+        attachAuthStateListener();
+        updateAuthUI();
+        await uploadPendingGuestLink(client);
     });
+
+    async function uploadPendingGuestLink(client) {
+        const pending = localStorage.getItem('dungeons_guest_link_pending');
+        if (!pending) return;
+        try {
+            const { email } = JSON.parse(pending);
+            const { data: { user } } = await client.auth.getUser();
+            if (!user) return;
+            const localSave = await readSaveRecordWithFallback('dungeonsSave');
+            if (localSave) {
+                const saveData = JSON.parse(localSave);
+                saveData.hasSavedProgress = true;
+                const { error: upsertError } = await client.from('player_saves').upsert({
+                    user_id: user.id,
+                    save_data: saveData,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+                if (upsertError) throw upsertError;
+            }
+            localStorage.removeItem('dungeons_guest_mode');
+            localStorage.removeItem('dungeons_guest_link_pending');
+            setCloudStatus(window.t('Compte invité lié à ') + email + window.t('.'));
+            showNotification(window.t('Compte invité lié avec succès.'));
+        } catch (error) {
+            console.error('Échec du lien invité en attente :', error);
+        }
+    }
 
     window.cloudSignOut = () => runCloudAction(async () => {
         const client = await getSupabaseClient();
         const { error } = await client.auth.signOut();
         if (error) throw error;
+        localStorage.removeItem('dungeons_guest_mode');
         setCloudStatus(window.t('Déconnecté. La sauvegarde locale reste disponible.'));
         showNotification(window.t('Déconnexion cloud effectuée.'));
+        updateAuthUI();
+    });
+
+    window.cloudRequestPasswordReset = () => runCloudAction(async () => {
+        const email = (document.getElementById('cf-reset-email')?.value.trim()
+            || document.getElementById('cloud-email')?.value.trim());
+        if (!email) throw new Error(window.t('Saisissez votre e-mail.'));
+        const client = await getSupabaseClient();
+        const { error } = await client.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin + window.location.pathname + '?reset=true'
+        });
+        if (error) throw error;
+        hideAllAuthScreens();
+        const resetScreen = document.getElementById('cloud-reset-password-screen');
+        if (resetScreen) resetScreen.classList.remove('hidden');
+        setCloudStatus(window.t('E-mail de réinitialisation envoyé à ') + email + window.t('.'));
+        showNotification(window.t('E-mail de réinitialisation envoyé.'));
+    });
+
+    window.cloudUpdatePassword = () => runCloudAction(async () => {
+        const newPassword = document.getElementById('cloud-new-password')?.value;
+        const confirmPassword = document.getElementById('cloud-confirm-password')?.value;
+        if (!newPassword || !confirmPassword) throw new Error(window.t('Saisissez et confirmez le nouveau mot de passe.'));
+        if (newPassword !== confirmPassword) throw new Error(window.t('Les mots de passe ne correspondent pas.'));
+        if (newPassword.length < 8) throw new Error(window.t('Le mot de passe doit contenir au moins 8 caractères.'));
+        
+        const client = await getSupabaseClient();
+        const { error } = await client.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        setCloudStatus(window.t('Mot de passe mis à jour.'));
+        showNotification(window.t('Mot de passe mis à jour.'));
+        updateAuthUI();
+    });
+
+    window.cloudEnableGuestMode = () => runCloudAction(async () => {
+        localStorage.setItem('dungeons_guest_mode', 'true');
+        setCloudStatus(window.t('Mode invité activé. Votre progression reste locale.'));
+        showNotification(window.t('Mode invité activé.'));
+        updateAuthUI();
+    });
+
+    window.cloudLinkGuestAccount = () => runCloudAction(async () => {
+        const { email, password } = credentialsFromForm();
+        if (password.length < 8) {
+            throw new Error(window.t('Le mot de passe doit contenir au moins 8 caractères.'));
+        }
+        const client = await getSupabaseClient();
+        
+        const { data: signUpData, error: signUpError } = await client.auth.signUp({ email, password });
+        if (signUpError) throw signUpError;
+        
+        if (signUpData.session) {
+            const { data: { user } } = await client.auth.getUser();
+            const localSave = await readSaveRecordWithFallback('dungeonsSave');
+            if (localSave) {
+                const saveData = JSON.parse(localSave);
+                saveData.hasSavedProgress = true;
+                const { error: upsertError } = await client.from('player_saves').upsert({
+                    user_id: user.id,
+                    save_data: saveData,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+                if (upsertError) throw upsertError;
+            }
+            
+            localStorage.removeItem('dungeons_guest_mode');
+            localStorage.removeItem('dungeons_guest_link_pending');
+            setCloudStatus(window.t('Compte invité lié à ') + email + window.t('.'));
+            showNotification(window.t('Compte invité lié avec succès.'));
+            attachAuthStateListener();
+            updateAuthUI();
+        } else {
+            // Email non confirmé : mémoriser le lien en attente et garder le mode invité.
+            // La progression sera uploadée à la prochaine connexion réussie.
+            pendingVerificationCredentials = { email, password };
+            localStorage.setItem('dungeons_guest_link_pending', JSON.stringify({ email, password }));
+            hideAllAuthScreens();
+            const verifyScreen = document.getElementById('cloud-verify-email-screen');
+            if (verifyScreen) verifyScreen.classList.remove('hidden');
+            setCloudStatus(window.t('Compte créé pour ') + email + window.t('. Vérifiez votre e-mail pour confirmer, puis reconnectez-vous pour lier votre progression.'));
+            showNotification(window.t('Compte créé. Vérifiez votre e-mail, puis reconnectez-vous pour lier votre progression.'));
+        }
     });
 
     window.cloudUploadSave = () => runCloudAction(async () => {
         const client = await getSupabaseClient();
         const { data: { user }, error: userError } = await client.auth.getUser();
         if (userError) throw userError;
-        if (!user) throw new Error(window.t('Connectez-vous avant d’envoyer une sauvegarde.'));
+        if (!user) throw new Error(window.t('Connectez-vous avant d\'envoyer une sauvegarde.'));
+        
+        const localSave = await readSaveRecordWithFallback('dungeonsSave');
+        if (!localSave) throw new Error(window.t('Aucune sauvegarde locale trouvée.'));
+        
+        const saveData = JSON.parse(localSave);
+        saveData.hasSavedProgress = true;
+        
+        const { data: cloudRow } = await client.from('player_saves')
+            .select('save_data, checksum, updated_at')
+            .eq('user_id', user.id)
+            .maybeSingle();
+        if (cloudRow && cloudRow.checksum) {
+            const localHash = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : null;
+            if (localHash && localHash !== cloudRow.checksum) {
+                window.CloudSync.pendingConflict = {
+                    localSave: saveData,
+                    cloudSave: cloudRow.save_data,
+                    conflict: { hasConflict: true, diffs: [], localHash, cloudHash: cloudRow.checksum },
+                    user
+                };
+                window.cloudShowConflict?.();
+                throw new Error(window.t('Conflit détecté : la sauvegarde cloud a été modifiée par un autre appareil. Résolvez le conflit avant d\'envoyer.'));
+            }
+        }
+        
+        const checksum = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : '';
         const { error } = await client.from('player_saves').upsert({
             user_id: user.id,
-            save_data: buildSaveData(),
+            save_data: saveData,
+            save_version: saveData.saveVersion || 13,
+            checksum,
+            device_id: window.getDeviceId(),
             updated_at: new Date().toISOString()
         }, { onConflict: 'user_id' });
         if (error) throw error;
+        
+        const { error: deviceError } = await client.from('player_devices').upsert({
+            user_id: user.id,
+            device_id: window.getDeviceId(),
+            last_sync_at: new Date().toISOString()
+        }, { onConflict: 'user_id,device_id' });
+        if (deviceError) throw deviceError;
+        
         setCloudStatus(window.t('Sauvegarde locale envoyée pour ') + user.email + window.t('.'));
         showNotification(window.t('Sauvegarde cloud mise à jour.'));
     });
@@ -98,12 +380,14 @@
         const { data: { user }, error: userError } = await client.auth.getUser();
         if (userError) throw userError;
         if (!user) throw new Error(window.t('Connectez-vous avant de charger une sauvegarde.'));
+        
         const { data, error } = await client.from('player_saves')
-            .select('save_data, updated_at')
+            .select('save_data, updated_at, checksum')
             .eq('user_id', user.id)
             .maybeSingle();
         if (error) throw error;
         if (!data) throw new Error(window.t('Aucune sauvegarde cloud trouvée pour ce compte.'));
+        
         const save = data.save_data;
         if (!save || typeof save !== 'object' || Array.isArray(save)) {
             throw new Error(window.t('La sauvegarde cloud a un format invalide ; la progression locale est conservée.'));
@@ -112,17 +396,33 @@
         if (!validateImportedSave(save)) {
             throw new Error(window.t('La sauvegarde cloud est invalide pour cette version du jeu ; la progression locale est conservée.'));
         }
+        if (window.migrateV116ToV120) {
+            save = window.migrateV116ToV120(save);
+        }
+        
+        const localRaw = await readSaveRecordWithFallback('dungeonsSave');
+        const localSave = localRaw ? JSON.parse(localRaw) : null;
+        if (window.CloudSync && localSave) {
+            const conflict = window.CloudSync.detectConflict(localSave, save);
+            if (conflict?.hasConflict) {
+                window.CloudSync.pendingConflict = { localSave, cloudSave: save, conflict, user };
+                window.cloudShowConflict?.();
+                throw new Error(window.t('Conflit détecté : résolvez-le avant de charger la sauvegarde cloud.'));
+            }
+        }
+        
         const previousSave = await readSaveRecordWithFallback('dungeonsSave');
         const cloudSaveData = JSON.stringify(save);
         if (!await persistSaveRecord('dungeonsSave', cloudSaveData, { force: true })) {
-            throw new Error(window.t('Impossible d’écrire la sauvegarde cloud dans le stockage local ou IndexedDB.'));
+            throw new Error(window.t('Impossible d\'écrire la sauvegarde cloud dans le stockage local ou IndexedDB.'));
         }
+        
         try {
             if (!loadGameSave(cloudSaveData, { skipFallbackSaveSync: true })) {
-                throw new Error(window.t('La sauvegarde cloud n’a pas pu être activée.'));
+                throw new Error(window.t('La sauvegarde cloud n\'a pas pu être activée.'));
             }
             if (!await saveGameAndWait(true)) {
-                throw new Error(window.t('La sauvegarde chargée n’a pas pu être confirmée localement.'));
+                throw new Error(window.t('La sauvegarde chargée n\'a pas pu être confirmée localement.'));
             }
         } catch (error) {
             try {
@@ -130,7 +430,7 @@
                     resetGameData();
                 } else {
                     if (!await persistSaveRecord('dungeonsSave', previousSave, { force: true })) {
-                        throw new Error(window.t('La sauvegarde locale restaurée n’a pas pu être persistée.'));
+                        throw new Error(window.t('La sauvegarde locale restaurée n\'a pas pu être persistée.'));
                     }
                     if (!loadGameSave(previousSave, { skipFallbackSaveSync: true })) {
                         throw new Error(window.t('La sauvegarde locale restaurée ne peut pas être rechargée.'));
@@ -140,7 +440,7 @@
                 }
             } catch (restoreError) {
                 console.error(window.t('Échec de restauration de la sauvegarde locale :'), restoreError);
-                throw new Error(window.t('Le chargement cloud a échoué et la sauvegarde locale n’a pas pu être restaurée : ') + restoreError.message);
+                throw new Error(window.t('Le chargement cloud a échoué et la sauvegarde locale n\'a pas pu être restaurée : ') + restoreError.message);
             }
             throw error;
         }
@@ -150,4 +450,231 @@
         setCloudStatus(message);
         showNotification(window.t('Sauvegarde cloud chargée.'));
     });
+
+    window.cloudResolveConflict = (choice) => runCloudAction(async () => {
+        const client = await getSupabaseClient();
+        const { data: { user } } = await client.auth.getUser();
+        if (!user) throw new Error(window.t('Connectez-vous pour résoudre le conflit.'));
+        
+        const localSave = await readSaveRecordWithFallback('dungeonsSave');
+        const { data: cloudData } = await client.from('player_saves')
+            .select('save_data, updated_at')
+            .eq('user_id', user.id)
+            .maybeSingle();
+        
+        let finalSave;
+        if (choice === 'local') {
+            finalSave = localSave ? JSON.parse(localSave) : null;
+        } else if (choice === 'cloud') {
+            finalSave = cloudData?.save_data || null;
+        } else if (choice === 'merge') {
+            const localParsed = localSave ? JSON.parse(localSave) : null;
+            const cloudParsed = cloudData?.save_data || null;
+            if (!localParsed || !cloudParsed) {
+                throw new Error(window.t('Fusion impossible : une des deux sauvegardes est manquante.'));
+            }
+            const sync = window.CloudSync;
+            if (!sync) throw new Error(window.t('Moteur de synchronisation indisponible.'));
+            const diffs = sync.diffObjects(localParsed, cloudParsed);
+            const cloudNewer = (Date.parse(cloudParsed.savedAt || '') || 0)
+                > (Date.parse(localParsed.savedAt || '') || 0);
+            const choices = diffs.map(diff => {
+                let diffChoice = cloudNewer ? 'cloud' : 'local';
+                if (typeof diff.local === 'number' && typeof diff.cloud === 'number') {
+                    diffChoice = diff.cloud > diff.local ? 'cloud' : 'local';
+                }
+                return { path: diff.path, choice: diffChoice };
+            });
+            finalSave = sync.mergeSaves(localParsed, cloudParsed, choices);
+            for (const diff of diffs) {
+                if (!Array.isArray(diff.local) || !Array.isArray(diff.cloud)) continue;
+                const parts = diff.path.split('.');
+                let target = finalSave;
+                for (let i = 0; i < parts.length - 1 && target; i++) target = target[parts[i]];
+                if (!target) continue;
+                const seen = new Set();
+                target[parts[parts.length - 1]] = [...diff.local, ...diff.cloud].filter(item => {
+                    const key = JSON.stringify(item);
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+            }
+        }
+        
+        if (window.migrateV116ToV120) {
+            finalSave = window.migrateV116ToV120(finalSave);
+        }
+        
+        if (!finalSave) throw new Error(window.t('Aucune sauvegarde valide pour résoudre le conflit.'));
+        
+        finalSave.hasSavedProgress = true;
+        if (!validateImportedSave(finalSave)) {
+            throw new Error(window.t('La sauvegarde fusionnée est invalide.'));
+        }
+        
+        const finalSaveStr = JSON.stringify(finalSave);
+        if (!await persistSaveRecord('dungeonsSave', finalSaveStr, { force: true })) {
+            throw new Error(window.t('Impossible de persister la sauvegarde résolue.'));
+        }
+        
+        const { error } = await client.from('player_saves').upsert({
+            user_id: user.id,
+            save_data: finalSave,
+            updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+        if (error) throw error;
+        
+        if (!loadGameSave(finalSaveStr, { skipFallbackSaveSync: true })) {
+            throw new Error(window.t('La sauvegarde résolue n\'a pas pu être activée.'));
+        }
+        if (!await saveGameAndWait(true)) {
+            throw new Error(window.t('La sauvegarde résolue n\'a pas pu être confirmée localement.'));
+        }
+        
+        renderOwnedSkins();
+        renderPhase3();
+        if (window.CloudSync) {
+            window.CloudSync.pendingConflict = null;
+            window.CloudSync._setStatus?.('idle');
+        }
+        hideAllAuthScreens();
+        const accountScreen = document.getElementById('cloud-account-screen');
+        if (accountScreen) accountScreen.classList.remove('hidden');
+        
+        setCloudStatus(window.t('Conflit résolu : sauvegarde ') + choice + window.t(' appliquée.'));
+        showNotification(window.t('Conflit résolu.'));
+    });
+
+    window.cloudDeleteAccount = () => runCloudAction(async () => {
+        if (!confirm(window.t('Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible.'))) return;
+        const client = await getSupabaseClient();
+        const { data: { user } } = await client.auth.getUser();
+        if (!user) throw new Error(window.t('Aucun utilisateur connecté.'));
+        
+        const { error } = await client.rpc('delete_own_account');
+        if (error) throw error;
+        await client.auth.signOut().catch(() => {});
+        
+        localStorage.removeItem('dungeons_guest_mode');
+        localStorage.removeItem('dungeonsSave');
+        localStorage.removeItem('dungeonsSettings');
+        localStorage.removeItem('dungeons_guest_link_pending');
+        localStorage.removeItem('dungeonsSyncQueue');
+        try {
+            if (window.deleteFallbackSaveRecord) {
+                await window.deleteFallbackSaveRecord('dungeonsSave');
+            }
+        } catch (e) { console.warn('Impossible de purger la sauvegarde IndexedDB :', e); }
+        try {
+            if (window.resetGameData) window.resetGameData();
+        } catch (e) { console.warn('Impossible de réinitialiser le jeu :', e); }
+        setCloudStatus(window.t('Compte et données locales supprimés.'));
+        showNotification(window.t('Compte et données locales supprimés.'));
+        updateAuthUI();
+    });
+
+    window.cloudOpenAccount = () => {
+        hideAllAuthScreens();
+        const accountScreen = document.getElementById('cloud-account-screen');
+        if (accountScreen) accountScreen.classList.remove('hidden');
+    };
+
+    window.cloudShowHub = () => {
+        hideAllAuthScreens();
+        const hubScreen = document.getElementById('cloud-hub-screen');
+        if (hubScreen) hubScreen.classList.remove('hidden');
+    };
+
+    window.cloudShowSignUp = () => {
+        hideAllAuthScreens();
+        const signUpScreen = document.getElementById('cloud-signup-screen');
+        if (signUpScreen) signUpScreen.classList.remove('hidden');
+    };
+
+    window.cloudShowSignIn = () => {
+        hideAllAuthScreens();
+        const signInScreen = document.getElementById('cloud-signin-screen');
+        if (signInScreen) signInScreen.classList.remove('hidden');
+    };
+
+    window.cloudShowForgotPassword = () => {
+        hideAllAuthScreens();
+        const resetScreen = document.getElementById('cloud-reset-password-screen');
+        if (resetScreen) resetScreen.classList.remove('hidden');
+    };
+
+    window.cloudShowUpdatePassword = () => {
+        hideAllAuthScreens();
+        const updateScreen = document.getElementById('cloud-update-password-screen');
+        if (updateScreen) updateScreen.classList.remove('hidden');
+    };
+
+    let pendingVerificationCredentials = null;
+
+    window.cloudCheckEmailVerification = () => runCloudAction(async () => {
+        const client = await getSupabaseClient();
+        const { data: { session } } = await client.auth.getSession();
+        if (session?.user?.email_confirmed_at) {
+            setCloudStatus(window.t('E-mail vérifié. Vous pouvez maintenant vous connecter.'));
+            showNotification(window.t('E-mail vérifié.'));
+            hideAllAuthScreens();
+            const signInScreen = document.getElementById('cloud-signin-screen');
+            if (signInScreen) signInScreen.classList.remove('hidden');
+            return;
+        }
+
+        // Hors session, la seule façon fiable de savoir si l'e-mail a été confirmé
+        // est de retenter une connexion : Supabase refuse tant que ce n'est pas fait.
+        const remembered = pendingVerificationCredentials;
+        if (remembered) {
+            const { error } = await client.auth.signInWithPassword(remembered);
+            if (!error) {
+                pendingVerificationCredentials = null;
+                setCloudStatus(window.t('E-mail vérifié. Vous pouvez maintenant vous connecter.'));
+                showNotification(window.t('Connexion cloud réussie.'));
+                attachAuthStateListener();
+                updateAuthUI();
+                await uploadPendingGuestLink(client);
+                return;
+            }
+            if (/not confirmed/i.test(error.message || '')) {
+                setCloudStatus(window.t('E-mail non encore vérifié. Vérifiez votre boîte de réception.'));
+                showNotification(window.t('E-mail non encore vérifié.'));
+                return;
+            }
+            throw error;
+        }
+
+        setCloudStatus(window.t('E-mail non encore vérifié. Vérifiez votre boîte de réception.'));
+        showNotification(window.t('E-mail non encore vérifié.'));
+    });
+
+    function initCloudSave() {
+        attachAuthStateListener();
+        getSupabaseClient().then(client => {
+            client.auth.getSession().then(({ data: { session } }) => {
+                if (session) {
+                    attachAuthStateListener();
+                    window.CloudSync?.scheduleSync?.(0);
+                }
+                updateAuthUI();
+            });
+        }).catch(() => updateAuthUI());
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('reset') === 'true') {
+            hideAllAuthScreens();
+            const updateScreen = document.getElementById('cloud-update-password-screen');
+            if (updateScreen) updateScreen.classList.remove('hidden');
+            urlParams.delete('reset');
+            window.history.replaceState({}, '', window.location.pathname);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCloudSave);
+    } else {
+        initCloudSave();
+    }
 })();

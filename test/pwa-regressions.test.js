@@ -18,7 +18,7 @@ test('application version is consistent across package, page, and game markers',
     const englishReadme = fs.readFileSync(path.join(root, 'README_en.md'), 'utf8');
     const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
 
-    assert.equal(version, '1.1.6');
+    assert.match(version, /^\d+\.\d+\.\d+$/);
     assert.equal(lock.version, version);
     assert.equal(lock.packages[''].version, version);
     assert.match(html, new RegExp(`V${version}`, 'g'));

@@ -178,6 +178,7 @@ test('main save falls back to IndexedDB when localStorage writes are blocked', a
 
 test('startup preserves a newer IndexedDB save schema', async ({ page }) => {
     await startFirstLevel(page);
+    const futureSaveVersion = await page.evaluate(() => SAVE_VERSION + 1);
     await page.evaluate(() => {
         score = 765432;
         saveGame(true);
@@ -221,7 +222,7 @@ test('startup preserves a newer IndexedDB save schema', async ({ page }) => {
             };
         };
     }));
-    expect(storedVersion).toBe(13);
+    expect(storedVersion).toBe(futureSaveVersion);
 });
 
 test('pagehide waits for the active save to reach IndexedDB when localStorage is blocked', async ({ page }) => {

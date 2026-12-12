@@ -307,3 +307,125 @@ test('complete save data reaches 100 percent on desktop and mobile layouts', asy
     expect(await page.evaluate(completeAllProgress)).toBe(100);
     await expect(page.locator('#game-completion-percent')).toHaveText('100%');
 });
+
+test('mastery maxed on a single build credits every build in the completion share', async ({ page }) => {
+    const completeAllProgressOnVanguardOnly = () => {
+        const levelIds = worldsData.flatMap(world => world.levels.map(level => level.id));
+        completedLevelIds = [...levelIds];
+        completedLevels = worldsData.flatMap((world, worldIndex) =>
+            world.levels.map((level, levelIndex) => `${worldIndex}-${levelIndex}`)
+        );
+        secondaryMissionProgress = Object.fromEntries(secondaryMissionDefinitions.map(mission => [
+            mission.id,
+            { current: mission.target, target: mission.target, completed: true }
+        ]));
+        discoveredSecretRooms = secretRoomDefinitions.map(room => room.id);
+        bestiary = Object.fromEntries(Object.keys(BESTIARY_DEFINITIONS).map(type => [type, 1]));
+        phase3Stats.dailyWins = 1;
+        phase3Stats.bossRushWins = 1;
+        endlessModeState.bestClearedWave = 50;
+        optionalChallengeLevelProgress = Object.fromEntries(
+            OPTIONAL_CHALLENGE_IDS.map(id => [id, [...levelIds]])
+        );
+        completedBuilds = Object.keys(BUILD_DEFINITIONS);
+        completedDifficulties = Object.keys(DIFFICULTY_MODES);
+        // Shop bonuses are shared across builds, so stats were only ever maxed
+        // while the cheapest build (Vanguard) was active.
+        buildMaxedStats = {
+            vanguard: { hp: true, speed: true, defense: true, damage: true }
+        };
+        leversActivated = 10;
+        activatedLeverKeys = [];
+        updateGameCompletionDisplay();
+        return getGameCompletionPercent();
+    };
+
+    expect(await page.evaluate(completeAllProgressOnVanguardOnly)).toBe(100);
+    await expect(page.locator('#game-completion-percent')).toHaveText('100%');
+
+    // Persisted variant: shop upgrades bought up to the active build's caps
+    // (Vanguard) cannot be reconciled into the other builds, yet the save
+    // must still display 100 percent after a reload.
+    await page.evaluate(async () => {
+        const levelIds = worldsData.flatMap(world => world.levels.map(level => level.id));
+        completedLevelIds = [...levelIds];
+        completedLevels = worldsData.flatMap((world, worldIndex) =>
+            world.levels.map((level, levelIndex) => `${worldIndex}-${levelIndex}`)
+        );
+        secondaryMissionProgress = Object.fromEntries(secondaryMissionDefinitions.map(mission => [
+            mission.id,
+            { current: mission.target, target: mission.target, completed: true }
+        ]));
+        discoveredSecretRooms = secretRoomDefinitions.map(room => room.id);
+        bestiary = Object.fromEntries(Object.keys(BESTIARY_DEFINITIONS).map(type => [type, 1]));
+        phase3Stats.dailyWins = 1;
+        phase3Stats.bossRushWins = 1;
+        endlessModeState.bestWave = 50;
+        endlessModeState.bestClearedWave = 50;
+        optionalChallengeLevelProgress = Object.fromEntries(
+            OPTIONAL_CHALLENGE_IDS.map(id => [id, [...levelIds]])
+        );
+        completedBuilds = Object.keys(BUILD_DEFINITIONS);
+        completedDifficulties = Object.keys(DIFFICULTY_MODES);
+        // The collector mission is recomputed from purchasedProducts on load
+        // and the boss mission from defeatedBosses.
+        defeatedBosses = [0, 1, 2];
+        purchasedProducts = Object.fromEntries(COLLECTIBLE_PRODUCT_IDS.map(id => [id, true]));
+        buildMaxedStats = {
+            vanguard: { hp: true, speed: true, defense: true, damage: true }
+        };
+        leversActivated = 10;
+        activatedLeverKeys = [];
+
+        const originalSaveGame = saveGame;
+        saveGame = () => true;
+        player.gold = 1_000_000_000;
+        const purchaseUntilMax = (readValue, maximum, purchase, statName) => {
+            let attempts = 0;
+            while (readValue() < maximum - 1e-9 && attempts < 50) {
+                const previousValue = readValue();
+                purchase();
+                if (readValue() <= previousValue) throw new Error(`${statName} did not increase`);
+                attempts++;
+            }
+            if (readValue() < maximum - 1e-9) throw new Error(`${statName} did not reach its maximum`);
+        };
+
+        try {
+            // Stats were maxed while Vanguard was active; the shared shop
+            // bonuses are below the caps of the three other builds.
+            setBuild('vanguard');
+            purchaseUntilMax(() => player.maxHp, MAX_PLAYER_HP, buyHealthUpgrade, 'vanguard HP');
+            purchaseUntilMax(() => player.speed, MAX_PLAYER_SPEED, buySpeedUpgrade, 'vanguard speed');
+            purchaseUntilMax(() => player.defense, MAX_PLAYER_DEFENSE, buyDefenseUpgrade, 'vanguard defense');
+            purchaseUntilMax(
+                () => player.attackDamage,
+                MAX_PLAYER_ATTACK_DAMAGE,
+                buyAttackUpgrade,
+                'vanguard damage'
+            );
+            buildMaxedStats = {
+                vanguard: { hp: true, speed: true, defense: true, damage: true }
+            };
+
+            const save = buildSaveData();
+            save.buildMaxedStats = {
+                vanguard: { hp: true, speed: true, defense: true, damage: true }
+            };
+            if (!await persistSaveRecord('dungeonsSave', JSON.stringify(save), { force: true })) {
+                throw new Error('Could not persist the single-build mastery save fixture');
+            }
+        } finally {
+            saveGame = originalSaveGame;
+        }
+    });
+
+    await page.reload();
+    await page.waitForFunction(() => window.__dungeonsEngineReady === true);
+    await expect.poll(() => page.evaluate(() => getGameCompletionPercent())).toBe(100);
+    await expect(page.locator('#game-completion-percent')).toHaveText('100%');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(() => getGameCompletionPercent())).toBe(100);
+    await expect(page.locator('#game-completion-percent')).toHaveText('100%');
+});

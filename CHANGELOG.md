@@ -1,5 +1,30 @@
 # Changelog
 
+## V1.2.0 — 9 décembre 2026
+
+### Correctifs
+- Bouton « J'ai vérifié mon e-mail » corrigé : il se basait sur une session de connexion que l'utilisateur n'a pas encore à ce stade et répondait toujours « e-mail non vérifié » ; les identifiants saisis à l'inscription sont mémorisés et une tentative de connexion est relancée, connectant directement l'utilisateur une fois l'e-mail confirmé
+- Échecs d'envoi d'e-mail (vérification, réinitialisation) signalés avec un message explicite côté joueur : l'erreur SMTP de Supabase n'affiche plus un message brut et indique que le service d'e-mails est saturé ou non configuré ; les autres erreurs d'authentification (identifiants incorrects, e-mail non vérifié, compte déjà existant, inscriptions fermées) sont également traduites en messages compréhensibles
+- Interface de l'écran « Compte Joueur » affinée : champs e-mail et mot de passe stylés aux couleurs du jeu avec libellés au-dessus, action principale pleine largeur, boutons secondaires (créer un compte / mot de passe oublié) côte à côte, écrans de vérification et de mise à jour du mot de passe en pleine largeur, ordre des actions du hub aligné sur l'usage (connexion avant création)
+- Audit de publication : les 45 messages d'état et d'erreur du système compte/synchronisation (connexion, invité, conflits, suppression, vérification d'e-mail) sont désormais traduits en anglais — seuls les libellés des écrans l'étaient
+- Complétion du jeu débloquée à 100 % : les bonus d'améliorations de la boutique étant partagés entre les builds, la maîtrise des statistiques était créditée build par build et restait inaccessible (blocage à 96,8 % sur ordinateur ou 90,3 % sur mobile malgré toutes les statistiques maxées) ; une statistique poussée au plafond sur un seul build crédite désormais la maîtrise pour les quatre builds, avec test de non-régression en mémoire et après rechargement de la sauvegarde
+- Mise à niveau idempotente du schéma Supabase V1.1.6 vers les colonnes requises par la synchronisation V1.2.0, sans supprimer les sauvegardes existantes
+- Erreurs Supabase de sauvegarde et d’historique désormais propagées au lieu d’afficher un succès erroné
+- Synchronisations automatiques mises en file localement hors ligne et reprises à la reconnexion, avec conservation des opérations après échecs répétés
+- Mot de passe minimum de 8 caractères validé pour l’inscription et la liaison d’un compte invité
+- Nouveaux écrans de compte traduits en anglais ; politique de confidentialité mise à jour pour refléter la synchronisation, la suppression de compte et les données conservées
+
+### Nouvelles fonctionnalités
+- Écran « Compte Joueur » dédié : création de compte, connexion, mot de passe oublié, mode invité et suppression de compte regroupés hors des Options ; bouton d'accès placé en haut de l'encadré Web Edition du menu titre ; interface retravaillée (actions principales côte à côte, boutons secondaires distincts, zone sensible encadrée pour la suppression de compte, statut cloud mis en évidence, grille une colonne sur mobile)
+- Authentification Supabase complète : inscription avec vérification e-mail, connexion, réinitialisation et mise à jour du mot de passe
+- Mode invité et liaison d'une progression locale à un compte e-mail
+- Synchronisation cloud multi-appareils des sauvegardes (détection de conflits, fusion ou choix explicite, file de reprise hors ligne)
+- Migration automatique des sauvegardes V1.1.6 (format v12) vers le format V1.2.0 (v13), sans perte de progression
+
+### Maintenance
+- Politique de confidentialité actualisée (service cloud actif, gestion du compte depuis l'écran « Compte Joueur », suppression des données locales lors de la suppression du compte) ; cache du service worker renouvelé (v16) pour servir le shell à jour
+- Cache du service worker renouvelé (v12) pour servir le shell de la V1.2.0, incluant `js/cloud-sync.js`
+
 ## V1.1.6 — 8 décembre 2026
 
 ### Corrections

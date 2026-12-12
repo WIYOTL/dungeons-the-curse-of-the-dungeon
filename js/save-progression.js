@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.1.6';
+window.__DUNGEONS_SAVE_BUILD = 'V1.2.0';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -117,7 +117,7 @@ function preserveFutureSaveData(key, data) {
     }
 }
 
-function writeFallbackSaveRecord(key, data, { force = false } = {}) {
+function writeFallbackSaveRecord(key, data, { force = false, localData = null } = {}) {
     return openFallbackSaveDatabase().then(database => new Promise((resolve, reject) => {
         const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readwrite');
         const store = transaction.objectStore(FALLBACK_SAVE_STORE);
@@ -125,11 +125,12 @@ function writeFallbackSaveRecord(key, data, { force = false } = {}) {
         let result = { saved: false, data: null, localSaved: false };
         request.onsuccess = () => {
             const existingData = typeof request.result?.data === 'string' ? request.result.data : null;
-            let localData = null;
-            try {
-                localData = localStorage.getItem(key);
-            } catch (error) {
-                console.warn('Impossible de lire la sauvegarde locale pendant sa synchronisation :', error);
+            if (localData === null) {
+                try {
+                    localData = localStorage.getItem(key);
+                } catch (error) {
+                    console.warn('Impossible de lire la sauvegarde locale pendant sa synchronisation :', error);
+                }
             }
             const currentData = [existingData, localData]
                 .filter(value => typeof value === 'string')
@@ -187,8 +188,9 @@ function writeFallbackSaveRecord(key, data, { force = false } = {}) {
     }));
 }
 
-function enqueueFallbackSaveWrite(key, data, options) {
-    const operation = fallbackSaveQueue.then(() => writeFallbackSaveRecord(key, data, options));
+function enqueueFallbackSaveWrite(key, data, options = {}) {
+    const localData = options.localData !== undefined ? options.localData : readSaveData(key);
+    const operation = fallbackSaveQueue.then(() => writeFallbackSaveRecord(key, data, { ...options, localData }));
     fallbackSaveQueue = operation.then(() => undefined, () => undefined);
     return operation;
 }
@@ -209,7 +211,7 @@ async function persistSaveRecord(key, data, options = {}) {
     }
 
     try {
-        const result = await enqueueFallbackSaveWrite(key, data, options);
+        const result = await enqueueFallbackSaveWrite(key, data, { ...options, localData });
         if (result.saved) fallbackSaveFailureNotified = false;
         return result.saved;
     } catch (error) {
@@ -1578,11 +1580,13 @@ function saveGameNow() {
     if (!saveWritesAuthorized) return false;
     const saveData = buildSaveData();
     const serialized = JSON.stringify(saveData);
-    latestSaveCompletion = persistSaveRecord('dungeonsSave', serialized).then(saved => {
+    const previousCompletion = latestSaveCompletion;
+    latestSaveCompletion = previousCompletion.then(() => persistSaveRecord('dungeonsSave', serialized)).then(saved => {
         if (saved) {
             savePending = false;
             lastAutoSave = performance.now();
             saveFailureNotified = false;
+            window.CloudSync?.scheduleSync?.();
             return true;
         }
         savePending = true;
@@ -1662,6 +1666,50 @@ function migrateSaveData(save) {
     return version < SAVE_VERSION;
 }
 
+function migrateV116ToV120(save) {
+    const version = Number.isInteger(save.saveVersion) ? save.saveVersion : 1;
+    const targetVersion = typeof SAVE_VERSION === 'number' ? SAVE_VERSION : 13;
+    if (version >= targetVersion) {
+        return save;
+    }
+    if (version < 1) {
+        return save;
+    }
+    
+    console.log('Migration de la sauvegarde v' + version + ' vers V1.2.0 (v' + targetVersion + ') détectée...');
+    
+    const migratedSave = { ...save };
+    migratedSave.saveVersion = targetVersion;
+    migratedSave.migratedFromV116 = version === 12;
+    migratedSave.migrationDate = new Date().toISOString();
+    
+    if (!migratedSave.cloudSyncMetadata) {
+        migratedSave.cloudSyncMetadata = {
+            lastSyncedAt: null,
+            lastSyncDeviceId: null,
+            pendingUpload: false,
+            conflictResolution: 'manual',
+            syncEnabled: false
+        };
+    }
+    
+    if (!migratedSave.deviceId) {
+        migratedSave.deviceId = window.getDeviceId ? window.getDeviceId() : null;
+    }
+    
+    if (!migratedSave.lastSyncedAt) {
+        migratedSave.lastSyncedAt = null;
+    }
+    
+    if (migratedSave.syncEnabled === undefined) {
+        migratedSave.syncEnabled = false;
+    }
+    
+    showNotification(window.t('Sauvegarde migrée vers V1.2.0 (synchronisation cloud activée).'));
+    
+    return migratedSave;
+}
+
 function loadGameSave(dataOverride = undefined, options = {}) {
     saveWritesAuthorized = false;
     loadSettings();
@@ -1703,15 +1751,16 @@ function loadGameSave(dataOverride = undefined, options = {}) {
         console.warn(`Sauvegarde plus récente détectée (v${save.saveVersion}) : chargement et écriture bloqués.`);
         return false;
     }
-    if (!validateImportedSave(save)) {
+if (!validateImportedSave(save)) {
         saveWritesAuthorized = false;
         const recoveryKey = preserveSaveRecoveryCopy(data, 'validation de sauvegarde échouée');
         showNotification(recoveryKey
             ? window.t('Sauvegarde invalide. Copie conservée sous ') + recoveryKey + window.t(' ; aucun écrasement effectué.')
             : window.t('Sauvegarde invalide. Écriture bloquée, mais la copie locale de récupération a échoué.'));
-        console.error('Sauvegarde invalide : validation échouée. Sauvegarde d’origine conservée.');
+        console.error('Sauvegarde invalide : validation échouée. Sauvegarde d\'origine conservée.');
         return false;
     }
+    save = migrateV116ToV120(save);
     if (!options.skipFallbackSaveSync) {
         enqueueFallbackSaveWrite('dungeonsSave', data).catch(error => {
             console.warn('La copie de secours IndexedDB n’a pas pu être actualisée :', error);
@@ -2258,3 +2307,6 @@ function updatePauseStats() {
 }
 
 let keys = {};
+
+window.migrateV116ToV120 = migrateV116ToV120;
+window.deleteFallbackSaveRecord = deleteFallbackSaveRecord;

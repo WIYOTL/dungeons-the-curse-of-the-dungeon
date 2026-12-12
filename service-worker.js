@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dungeons-shell-v11';
+const CACHE_NAME = 'dungeons-shell-v16';
 const BASE_URL = new URL('./', self.location.href);
 const APP_ASSETS = [
     'index.html',
@@ -16,6 +16,7 @@ const APP_ASSETS = [
     'js/game-core.js',
     'js/save-progression.js',
     'js/game-runtime.js',
+    'js/cloud-sync.js',
     'js/cloud-save.js',
     'js/onboarding.js',
     'js/pwa.js'

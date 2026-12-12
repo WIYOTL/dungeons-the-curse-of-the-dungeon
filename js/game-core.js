@@ -14,7 +14,7 @@ const MAX_PLAYER_HP = 300;
 const MAX_PLAYER_DEFENSE = 0.75;
 const MAX_PLAYER_ATTACK_DAMAGE = 100;
 const MAX_PLAYER_SPEED = 8;
-const SAVE_VERSION = 12;
+const SAVE_VERSION = 13;
 const SAVE_DEBOUNCE_MS = 400;
 const BESTIARY_DEFINITIONS = {
     chaser: { label: 'Traqueur', icon: '👁', description: 'Poursuit le héros sans relâche.' },
@@ -667,6 +667,10 @@ function showOverlay(id) {
     screen.style.zIndex = '3000';
     if (id === 'title-screen') updateMenuStats();
     if (id === 'options-screen') syncOptionsControls();
+    if (id === 'account-screen') {
+        updateCloudSectionVisibility();
+        window.cloudRefreshAccountUI?.();
+    }
     if (id === 'missions-screen') renderMissionsScreen();
     if (id === 'phase3-screen') renderPhase3();
 }
@@ -1840,6 +1844,17 @@ function openOptions() {
     showOverlay('options-screen');
 }
 
+function openAccountScreen() {
+    gameState = 'ACCOUNT';
+    leavePlayingState();
+    showOverlay('account-screen');
+}
+
+function closeAccountScreen() {
+    gameState = 'TITLE';
+    showOverlay('title-screen');
+}
+
 function openShop() {
 
     shopReturnState = gameState === 'GAMEOVER'
@@ -1955,10 +1970,20 @@ function getGameCompletionPercent() {
     const completedDifficultyCount = completedDifficulties.length;
     const leversTarget = 10;
     const maxedStatKeys = ['hp', 'speed', 'defense', 'damage'];
-    const completedMaxedBuildCount = Object.keys(BUILD_DEFINITIONS).filter(buildId => {
+    // Les bonus d'améliorations de la boutique sont partagés entre les builds :
+    // une statistique poussée au plafond sur un seul build doit créditer la
+    // maîtrise de cette statistique pour tous les builds, sinon la complétion
+    // reste bloquée selon le build utilisé pendant les achats.
+    const maxedStatUnion = {};
+    for (const buildId of Object.keys(BUILD_DEFINITIONS)) {
         const stats = buildMaxedStats[buildId] || {};
-        return maxedStatKeys.every(key => stats[key] === true);
-    }).length;
+        for (const key of maxedStatKeys) {
+            if (stats[key] === true) maxedStatUnion[key] = true;
+        }
+    }
+    const completedMaxedBuildCount = maxedStatKeys.every(key => maxedStatUnion[key] === true)
+        ? Object.keys(BUILD_DEFINITIONS).length
+        : 0;
 
     const weightedPercent =
         (totalLevels ? completedLevelCount / totalLevels * GAME_COMPLETION_WEIGHTS.levels : 0)
@@ -2102,3 +2127,23 @@ function updateShopCards() {
 window.addEventListener('dungeons:language-changed', () => {
     updateShopCards();
 });
+
+function generateDeviceId() {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+    });
+}
+
+function getDeviceId() {
+    const key = 'dungeons_device_id';
+    let deviceId = localStorage.getItem(key);
+    if (!deviceId) {
+        deviceId = generateDeviceId();
+        localStorage.setItem(key, deviceId);
+    }
+    return deviceId;
+}
+
+window.getDeviceId = getDeviceId;

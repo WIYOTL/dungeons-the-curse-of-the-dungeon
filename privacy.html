@@ -66,13 +66,14 @@
     </label>
     <a class="back-link" href="./index.html">← Retour à Dungeons</a>
     <h1>Confidentialité</h1>
-    <p class="updated">Dungeons: The Curse of the Dungeon · Dernière mise à jour : 11 novembre 2026</p>
+    <p class="updated">Dungeons: The Curse of the Dungeon · Dernière mise à jour : 9 décembre 2026</p>
 
     <div class="notice" role="note">
-        <strong>Informations à finaliser avant l’ouverture publique des comptes cloud.</strong>
-        L’identité juridique et l’adresse postale du responsable, la durée de conservation des données cloud
-        et une procédure automatisée de suppression de compte ne sont pas encore définies. La synchronisation
-        Supabase n’est pas activée dans la configuration actuelle du jeu.
+        <strong>Informations importantes sur le service cloud.</strong>
+        La sauvegarde cloud et les comptes s’appuient sur Supabase et sont actifs : la création de compte, la
+        connexion, le mode invité et la suppression du compte se font depuis l’écran « Compte Joueur » du menu
+        principal. L’identité juridique complète et l’adresse postale du responsable du traitement ainsi qu’une
+        durée de conservation des données cloud restent à définir.
     </div>
 
     <p>Cette page décrit les données utilisées par la version actuelle du jeu. Elle devra être mise à jour
@@ -85,23 +86,28 @@
         aux joueurs de l’Union européenne.</p>
 
     <h2>Données conservées sur votre appareil</h2>
-    <p>La progression, les statistiques, les réglages, les emplacements de sauvegarde et l’état du tutoriel
-        sont enregistrés dans le stockage local du navigateur. Les astuces de chargement peuvent être mémorisées
-        pour la session. Ces données restent sur l’appareil et peuvent être supprimées en effaçant les données
-        du site dans le navigateur ou en utilisant la réinitialisation proposée dans le jeu. Une réinitialisation
-        locale n’efface pas une éventuelle sauvegarde cloud.</p>
+    <p>La progression, les statistiques, les réglages, les emplacements de sauvegarde et l’état du tutoriel sont
+        enregistrés dans le stockage du navigateur (localStorage et copie de secours IndexedDB). La session du
+        compte peut également être conservée dans le stockage du navigateur. Les astuces de chargement peuvent
+        être mémorisées pour la session. Ces données restent sur l’appareil et peuvent être supprimées en effaçant
+        les données du site dans le navigateur ou en utilisant la réinitialisation proposée dans le jeu. Une
+        réinitialisation locale n’efface pas une éventuelle sauvegarde cloud.</p>
 
     <h2>Sauvegarde cloud facultative</h2>
-    <p>Si elle est configurée et utilisée, la sauvegarde cloud s’appuie sur Supabase. Elle peut traiter l’adresse
-        e-mail du compte, les informations de session nécessaires à l’authentification et la sauvegarde de jeu
-        envoyée explicitement par le joueur. Le jeu charge également le client Supabase depuis jsDelivr lorsque
-        les fonctions cloud sont utilisées. Ces prestataires traitent les requêtes selon leurs propres conditions
-        et politiques de confidentialité.</p>
-    <p>La sauvegarde n’est ni envoyée ni téléchargée automatiquement. Vous choisissez explicitement l’action.
-        Les sauvegardes cloud restent associées au compte jusqu’à leur suppression. La durée maximale de
-        conservation n’est pas encore définie. La suppression de compte n’est pas disponible dans l’interface :
-        pour demander l’effacement d’un compte et de sa sauvegarde, contactez le support ci-dessous. Cette
-        procédure doit être définie et vérifiée avant l’ouverture publique des comptes.</p>
+    <p>La sauvegarde cloud est facultative : elle ne fonctionne que si vous créez un compte ou vous connectez
+        depuis l’écran « Compte Joueur » du menu principal (un mode invité local est également proposé). Elle
+        s’appuie sur Supabase. Elle peut traiter l’adresse
+        e-mail du compte, les informations de session nécessaires à l’authentification, les sauvegardes de jeu,
+        l’historique des synchronisations et un identifiant d’appareil généré par le jeu. Le client Supabase est
+        chargé depuis jsDelivr lorsque les fonctions cloud sont utilisées. Supabase et jsDelivr traitent les
+        requêtes selon leurs propres conditions et politiques de confidentialité.</p>
+    <p>Après connexion à un compte, le jeu peut synchroniser automatiquement la progression locale et cloud. En
+        cas de conflit, il vous demande quelle version conserver ou fusionner. Vous pouvez aussi demander
+        manuellement l’envoi ou le chargement d’une sauvegarde. Les sauvegardes et leur historique sont associés
+        au compte ; aucune durée maximale de conservation n’est actuellement définie. La suppression du compte
+        depuis l’écran « Compte Joueur » supprime le compte Supabase ainsi que les sauvegardes, l’historique et
+        les appareils associés, ainsi que les données locales du jeu sur cet appareil. Les éventuelles copies de
+        sauvegarde et journaux techniques des prestataires restent soumis à leurs politiques de conservation.</p>
 
     <h2>Mesure d’audience et traceurs</h2>
     <p>Le code actuel ne contient pas de service d’analyse d’audience, de publicité ou de suivi comportemental.
@@ -110,10 +116,10 @@
 
     <h2>Vos demandes</h2>
     <p>Vous pouvez contacter l’éditeur pour demander l’accès à vos données, leur rectification ou leur suppression,
-        et poser une question sur leur utilisation. Pour une sauvegarde cloud, indiquez l’adresse e-mail du compte
-        concerné; ne transmettez jamais votre mot de passe. Une réponse manuelle est nécessaire tant que
-        l’interface de suppression n’existe pas. Les personnes situées dans l’Union européenne peuvent également
-        saisir leur autorité de contrôle, notamment la CNIL en France.</p>
+        et poser une question sur leur utilisation. Pour une demande concernant un compte cloud, indiquez l’adresse
+        e-mail associée ; ne transmettez jamais votre mot de passe. Vous pouvez supprimer le compte cloud depuis
+        l’écran « Compte Joueur » du menu principal. Les personnes situées dans l’Union européenne peuvent
+        également saisir leur autorité de contrôle, notamment la CNIL en France.</p>
 
     <section class="support" aria-labelledby="support-title">
         <h2 id="support-title">Assistance</h2>

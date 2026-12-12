@@ -1,7 +1,7 @@
 
 # Dungeons: The Curse of The Dungeon <sup>WEB Edition</sup>
 
-**Français** · [English](README_en.md) · **V1.1.6**
+**Français** · [English](README_en.md) · **V1.2.0**
 
 <p align="center">
   <strong>Entrez dans le donjon. Brisez la malédiction.</strong><br>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.1.6-blue?style=flat-square" alt="Version 1.1.6">
+  <img src="https://img.shields.io/badge/Version-1.2.0-blue?style=flat-square" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/Plateforme-Web-success?style=flat-square" alt="Plateforme Web">
   <img src="https://img.shields.io/badge/Langues-FR%20%7C%20EN-orange?style=flat-square" alt="Français et anglais">
   <img src="https://img.shields.io/badge/Tests-Automatis%C3%A9s-success?style=flat-square" alt="Tests automatisés">
@@ -88,7 +88,7 @@ Accessible directement depuis un navigateur, il ne nécessite aucune installatio
 | Nom | Dungeons: The Curse of The Dungeon |
 | Éditeur | Wiyotl |
 | Édition | WEB Edition |
-| Version | V1.1.6 |
+| Version | V1.2.0 |
 | Genre | Action / Fantastique |
 | Plateforme | Navigateur Web |
 | Langues | Français et anglais |

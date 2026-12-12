@@ -81,7 +81,9 @@ test('keeps the privacy and support page in the selected language', async ({ pag
     await expect(page.getByRole('heading', { name: 'Privacy' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Optional Cloud Saves' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Support' })).toBeVisible();
-    await expect(page.locator('.notice')).toContainText('Information to finalize before public cloud accounts are opened.');
+    await expect(page.locator('.notice')).toContainText('Important information about the cloud service.');
+    await expect(page.locator('body')).toContainText('After you sign in, the game may automatically sync local and cloud progress.');
+    await expect(page.locator('body')).toContainText('as well as the game’s local data on this device');
 
     await page.locator('#language-select-privacy').selectOption('fr');
     await expect(page.getByRole('heading', { name: 'Confidentialité' })).toBeVisible();

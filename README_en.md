@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.1.6-blue?style=flat-square" alt="Version 1.1.6">
+  <img src="https://img.shields.io/badge/Version-1.2.0-blue?style=flat-square" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/Status-Available-success?style=flat-square" alt="Status">
   <img src="https://img.shields.io/badge/Platform-Web-orange?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/Language-English%20%7C%20French-purple?style=flat-square" alt="Languages">
@@ -62,7 +62,7 @@ The game combines combat, exploration, progression and challenges in a browser-b
 |---|---|
 | Title | Dungeons: The Curse of The Dungeon |
 | Developer | Wiyotl |
-| Current Version | V1.1.6 |
+| Current Version | V1.2.0 |
 | Genre | Action / Adventure / Fantasy |
 | Platform | Web |
 | Technology | HTML, CSS and JavaScript |
