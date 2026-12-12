@@ -650,6 +650,28 @@
         showNotification(window.t('E-mail non encore vérifié.'));
     });
 
+    window.cloudResendVerificationEmail = () => runCloudAction(async () => {
+        const client = await getSupabaseClient();
+        let email = pendingVerificationCredentials?.email || null;
+        if (!email) {
+            const { data: { user } } = await client.auth.getUser();
+            email = user?.email || null;
+        }
+        if (!email) {
+            const signInEmail = document.getElementById('cloud-email');
+            email = signInEmail?.value?.trim() || null;
+        }
+        if (!email) {
+            setCloudStatus(window.t('Adresse e-mail inconnue. Saisissez votre adresse sur l\'écran de connexion, puis revenez renvoyer l\'e-mail.'));
+            showNotification(window.t('Adresse e-mail inconnue.'));
+            return;
+        }
+        const { error } = await client.auth.resend({ type: 'signup', email });
+        if (error) throw error;
+        setCloudStatus(window.t('E-mail de vérification renvoyé. Vérifiez votre boîte de réception.'));
+        showNotification(window.t('E-mail renvoyé.'));
+    });
+
     function initCloudSave() {
         attachAuthStateListener();
         getSupabaseClient().then(client => {

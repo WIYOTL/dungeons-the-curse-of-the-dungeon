@@ -3,6 +3,7 @@
 ## V1.2.0 — 9 décembre 2026
 
 ### Correctifs
+- Nouveau bouton « Renvoyer l'e-mail de vérification » sur l'écran de vérification : en cas de non-réception de l'e-mail (limiteur de 2 e-mails/heure du service intégré Supabase), le joueur peut relancer l'envoi ; l'adresse est retrouvée depuis les identifiants mémorisés à l'inscription, la session existante ou le champ e-mail de l'écran de connexion, et les échecs de renvoi (limiteur, service saturé) affichent un message compréhensible
 - Bouton « J'ai vérifié mon e-mail » corrigé : il se basait sur une session de connexion que l'utilisateur n'a pas encore à ce stade et répondait toujours « e-mail non vérifié » ; les identifiants saisis à l'inscription sont mémorisés et une tentative de connexion est relancée, connectant directement l'utilisateur une fois l'e-mail confirmé
 - Échecs d'envoi d'e-mail (vérification, réinitialisation) signalés avec un message explicite côté joueur : l'erreur SMTP de Supabase n'affiche plus un message brut et indique que le service d'e-mails est saturé ou non configuré ; les autres erreurs d'authentification (identifiants incorrects, e-mail non vérifié, compte déjà existant, inscriptions fermées) sont également traduites en messages compréhensibles
 - Interface de l'écran « Compte Joueur » affinée : champs e-mail et mot de passe stylés aux couleurs du jeu avec libellés au-dessus, action principale pleine largeur, boutons secondaires (créer un compte / mot de passe oublié) côte à côte, écrans de vérification et de mise à jour du mot de passe en pleine largeur, ordre des actions du hub aligné sur l'usage (connexion avant création)
@@ -24,6 +25,7 @@
 ### Maintenance
 - Politique de confidentialité actualisée (service cloud actif, gestion du compte depuis l'écran « Compte Joueur », suppression des données locales lors de la suppression du compte) ; cache du service worker renouvelé (v16) pour servir le shell à jour
 - Cache du service worker renouvelé (v12) pour servir le shell de la V1.2.0, incluant `js/cloud-sync.js`
+- Cache du service worker renouvelé (v17) après l'ajout du bouton de renvoi de l'e-mail de vérification
 
 ## V1.1.6 — 8 décembre 2026
 
