@@ -21,7 +21,7 @@ function makeElement(id) {
     };
 }
 
-function buildHarness({ localSave = null, client = null, stored = {} } = {}) {
+function buildHarness({ localSave = null, client = null, stored = {}, overrides = {} } = {}) {
     const store = new Map(Object.entries(stored));
     const elements = new Map();
     const notifications = [];
@@ -79,6 +79,7 @@ function buildHarness({ localSave = null, client = null, stored = {} } = {}) {
         }
     };
     sandbox.window.migrateV116ToV120 = save => (save && save.saveVersion === 13 ? save : { ...save, saveVersion: 13 });
+    Object.assign(sandbox, overrides);
 
     vm.createContext(sandbox);
     // Le module cloud-save charge le SDK via un import dynamique CDN : il est acheminé
@@ -376,4 +377,53 @@ test('AUD-02: a read error during guest-link completion keeps the link pending a
     assert.equal(saveUpsertOf(calls), null, 'nothing is uploaded when the cloud state cannot be verified');
     assert.equal(JSON.parse(harness.store.get('dungeons_guest_link_pending')).email, 'player@example.test', 'the pending link is preserved');
     assert.equal(harness.store.get('dungeons_guest_mode'), 'true', 'guest mode is preserved');
+});
+
+// --- Régressions V1.2.1 : bugs bloquants du chargement et de la vérification cloud ----
+
+test('regression: cloud download of a legacy v12 save succeeds instead of throwing on const reassignment', async () => {
+    const v12CloudSave = { saveVersion: 12, gold: 100, savedAt: '2026-12-08T09:00:00.000Z' };
+    const persisted = [];
+    const loaded = [];
+    const { client, calls } = makeClient({
+        cloudRow: { save_data: v12CloudSave, checksum: null, updated_at: '2026-12-08T09:00:00.000Z' }
+    });
+    const harness = buildHarness({
+        client,
+        localSave: null,
+        overrides: {
+            persistSaveRecord: async (key, data) => { persisted.push({ key, data }); return true; },
+            loadGameSave: data => { loaded.push(data); return true; }
+        }
+    });
+
+    await harness.window.cloudDownloadSave();
+
+    // Avant correctif, la réassignation de la constante `save` levait
+    // "TypeError: Assignment to constant variable" et le téléchargement échouait toujours.
+    assert.equal(persisted.length, 1, 'the migrated save is persisted locally');
+    assert.equal(JSON.parse(persisted[0].data).saveVersion, 13, 'the v12 save is migrated to v13');
+    assert.equal(JSON.parse(persisted[0].data).gold, 100, 'progression is preserved through migration');
+    assert.equal(loaded.length, 1, 'the migrated save is activated in the game');
+    assert.ok(harness.notifications.includes('Sauvegarde cloud chargée.'));
+});
+
+test('regression: CloudSync.filterVolatile is exported and the checksum comparison no longer crashes', () => {
+    const harness = buildHarness({});
+    const sync = harness.window.CloudSync;
+
+    assert.equal(typeof sync.filterVolatile, 'function', 'filterVolatile must be exported on window.CloudSync');
+    const filtered = sync.filterVolatile({
+        gold: 42,
+        savedAt: '2026-12-09T10:00:00.000Z',
+        saveSequence: 7,
+        device_id: 'test-device',
+        checksum: 'abc',
+        migratedAt: 'x'
+    });
+    assert.deepEqual(JSON.parse(JSON.stringify(filtered)), { gold: 42 }, 'volatile fields are stripped, progression is kept');
+    // Exactement la séquence utilisée par cloudUploadSave, qui plantait avant correctif.
+    const hash = sync.computeHash(sync.filterVolatile({ gold: 42, savedAt: 'x' }));
+    assert.match(hash, /^[0-9a-f]{8}$/);
+    assert.equal(hash, sync.computeHash(sync.filterVolatile({ savedAt: 'x', gold: 42 })));
 });
