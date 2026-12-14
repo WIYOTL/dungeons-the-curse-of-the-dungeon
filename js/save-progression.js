@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.2.1';
+window.__DUNGEONS_SAVE_BUILD = 'V1.2.2';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -1107,7 +1107,10 @@ function normalizePhase3Data(save) {
             }
             saveReplaced = true;
             const loaded = loadGameSave(data, { skipFallbackSaveSync: true });
-            if (!loaded) throw new Error('La sauvegarde n’a pas pu être restaurée.');
+            // loadGameSave retourne hasSavedProgress (état), pas un succès : un slot
+            // valide enregistré avant la première partie a hasSavedProgress à false
+            // alors que son état a bien été appliqué — ce n'est pas un échec.
+            if (!loaded && hasSavedProgress) throw new Error('La sauvegarde n’a pas pu être restaurée.');
             updateMenuStats();
             renderOwnedSkins();
             updateShopCards();

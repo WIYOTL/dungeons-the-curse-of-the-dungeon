@@ -1,5 +1,24 @@
 # Changelog
 
+## V1.2.2 — Stability & Localization Update - 14 decembre 2026
+
+### Corrections
+- Reprise après une mort réparée : les PV à 0 pouvaient être persistés (retour au titre, boutique, flush en arrière-plan) et `startSelectedLevel` ne restaure jamais les PV — le joueur entrait dans le niveau avec 0 PV et subissait un GAME OVER immédiat à chaque lancement via la sélection de monde ; un niveau ne démarre plus avec 0 PV (remontés au maximum)
+- Synchronisation automatique allégée réellement effective : la requête d'état cloud de `syncNow` oubliait la colonne `checksum` — la comparaison « sauvegarde déjà identique » ne se déclenchait jamais et chaque synchronisation réécrivait le cloud et gonflait l'historique malgré le correctif V1.2.1 ; la colonne est désormais lue (invisible en tests, qui mockaient la ligne complète)
+- Chrono Speed-run : la reprise d'une pause ne remet plus le temps accumulé à zéro (`runTimerPausedDuration` conservé) — pause/reprise en boucle ne réinitialise plus le chronomètre
+- Bloc « Bouclier absorbant » du Paladin : un coup entièrement bloqué ne casse plus la série d'éliminations consécutives (mission « Double festin ») et n'affiche plus de texte « -0 » ; la télégraphe de boss est alignée sur le même comportement
+- PWA hors ligne réparée : la navigation vers `privacy.html` n'écrase plus le shell du jeu en cache (toute navigation était stockée sous la clé `index.html`), et une réponse d'erreur serveur n'est plus mise en cache ; l'écriture du cache est rattachée à `event.waitUntil` (rafraîchissement plus fiable, surtout mobile)
+- Écran de chargement plus jamais figé : si l'initialisation du moteur échoue (auto-tests, sauvegarde corrompue, stockage inaccessible), `initializeGameRuntime` signale l'erreur au lieu de rejeter silencieusement, `dungeons:engine-ready` est toujours émis et des filets à 15 s forcent les jalons manquants
+- Chargement de slot réparé : un slot valide enregistré avant la première partie (donc sans progression démarrée, `hasSavedProgress` à false) était refusé (« Impossible de charger ce slot ») car `loadFromSlot` traitait l'état retourné par `loadGameSave` comme un échec ; la validité étant déjà vérifiée, le slot se charge désormais correctement (la sémantique de `loadGameSave` est conservée pour l'arbitrage des copies au démarrage)
+- Localisation anglaise complétée : les 8 doublons conflictuels du dictionnaire supprimés (dont `Adventure → Normal`, `Difficult → Hard` et `ACHETÉ → OWNED` qui étaient neutralisés silencieusement) et 6 chaînes joueur traduites — la modale d'erreur (« ⚠ Erreur », « Détails techniques », « COPIER L'ERREUR »), « BLOQUÉ » (parade du Paladin), l'erreur de chargement de slot et la notification de migration
+- Suppression de compte complète : les copies de récupération (`dungeonsSaveRecovery*`, `dungeonsSave*FutureRecovery-*`), qui contiennent la progression complète, sont désormais purgées avec les slots, conformément à la politique de confidentialité
+
+### Tests
+- Nouvelle suite `test/v122-regressions.test.js` : reprise sans PV après mort, colonne `checksum` lue par `syncNow`, chrono Speed-run conservé à la reprise, bloc Paladin sans casse de série, succès de chargement d'un slot `hasSavedProgress: false`, absence de doublon conflictuel dans le dictionnaire i18n, présence des 6 traductions nouvelles, purge des copies de récupération à la suppression de compte et couverture hors ligne du service worker (navigation sans écrasement du shell)
+
+### Maintenance
+- Cache du service worker renouvelé (v19) pour servir le shell de la V1.2.2
+
 ## V1.2.1 — Security & Save Reliability Update - 12 decembre 2026
 
 ### Corrections

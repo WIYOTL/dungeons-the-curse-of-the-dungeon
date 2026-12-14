@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dungeons-shell-v18';
+const CACHE_NAME = 'dungeons-shell-v19';
 const BASE_URL = new URL('./', self.location.href);
 const APP_ASSETS = [
     'index.html',
@@ -41,13 +41,18 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     if (request.method !== 'GET' || url.origin !== self.location.origin) return;
     if (request.mode === 'navigate') {
+        // Seule la page du jeu sert de shell hors ligne : une navigation vers
+        // privacy.html (ou une réponse d'erreur) ne doit pas écraser le shell en cache.
+        const shellUrl = new URL('index.html', BASE_URL);
         event.respondWith(fetch(request)
             .then(response => {
-                const copy = response.clone();
-                caches.open(CACHE_NAME).then(cache => cache.put(new URL('index.html', BASE_URL), copy));
+                if (response.ok && new URL(request.url).pathname !== new URL('privacy.html', BASE_URL).pathname) {
+                    const copy = response.clone();
+                    event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(shellUrl, copy)));
+                }
                 return response;
             })
-            .catch(async () => (await caches.match(new URL('index.html', BASE_URL))
+            .catch(async () => (await caches.match(shellUrl)
                 || Response.error())));
         return;
     }
@@ -58,7 +63,7 @@ self.addEventListener('fetch', event => {
         .then(response => {
             if (response && response.ok) {
                 const copy = response.clone();
-                caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+                event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
             }
             return response;
         })

@@ -1822,6 +1822,9 @@ function startSelectedLevel(wIdx, lIdx) {
         reportRuntimeError(new Error(`Niveau invalide (${wIdx}-${lIdx})`), 'Chargement');
         return;
     }
+    // Reprise après une mort : ne jamais démarrer un niveau avec 0 PV
+    // (les PV à 0 peuvent avoir été persistés depuis l'écran de mort).
+    if (player.hp <= 0) player.hp = player.maxHp;
     const playButton = document.getElementById('btn-continue');
     currentWorldIndex = wIdx;
     currentLevelIndex = lIdx;

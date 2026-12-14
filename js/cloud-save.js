@@ -673,6 +673,10 @@
         for (let slot = 0; slot < 3; slot++) {
             localStorage.removeItem('dungeonsSaveSlot' + slot);
         }
+        // Les copies de récupération (progression complète) sont également purgées.
+        Object.keys(localStorage)
+            .filter(key => key.startsWith('dungeonsSaveRecovery') || key.includes('FutureRecovery-'))
+            .forEach(key => localStorage.removeItem(key));
         try {
             if (window.deleteFallbackSaveRecord) {
                 await window.deleteFallbackSaveRecord('dungeonsSave');

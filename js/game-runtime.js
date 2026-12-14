@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.2.1';
+window.__DUNGEONS_BUILD = 'V1.2.2';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();
@@ -183,7 +183,8 @@ function toggleGamePause() {
     if (gameState === 'PAUSED') {
         if (challengeState['speed-run']) {
             runTimerStartTime = performance.now();
-            runTimerPausedDuration = 0;
+            // runTimerPausedDuration conserve le temps accumulé avant la pause :
+            // le remettre à 0 réinitialiserait le chrono à chaque reprise.
         }
         resumeGame();
         return true;
@@ -1543,8 +1544,12 @@ function update(frameScale = 1) {
                     return;
                 }
                 const finalDamage = receiveDamage(e.damage);
-                consecutiveMonsterKills = 0;
-                spawnDamageText(player.x, player.y - player.radius - 10, finalDamage, '#e74c3c');
+                // Un coup entièrement bloqué (Paladin) ne casse ni la série
+                // d'éliminations ni le retour visuel de dégâts.
+                if (finalDamage > 0) {
+                    consecutiveMonsterKills = 0;
+                    spawnDamageText(player.x, player.y - player.radius - 10, finalDamage, '#e74c3c');
+                }
                 e.attackCd = e.isBoss ? 35 : 50;
                 spawnParticles(player.x, player.y, '#e74c3c', 12);
             }
@@ -1613,9 +1618,9 @@ function update(frameScale = 1) {
             && Math.hypot(player.x - t.x, player.y - t.y) <= t.radius
             && player.dashInvulnerability <= 0 && player.parryTimer <= 0) {
             const finalDamage = receiveDamage(t.damage);
-            if (t.resetCombo) consecutiveMonsterKills = 0;
+            if (t.resetCombo && finalDamage > 0) consecutiveMonsterKills = 0;
             t.hit = true;
-            spawnDamageText(player.x, player.y - 24, finalDamage, '#e74c3c');
+            if (finalDamage > 0) spawnDamageText(player.x, player.y - 24, finalDamage, '#e74c3c');
             spawnParticles(player.x, player.y, t.color, 16);
         }
     });
@@ -2827,31 +2832,43 @@ window.addEventListener('error', event => {
 });
 
 async function initializeGameRuntime() {
-    runPhaseOneSelfTests();
     try {
-        await loadGameSaveWithFallback();
+        runPhaseOneSelfTests();
+        try {
+            await loadGameSaveWithFallback();
+        } catch (error) {
+            console.error('Impossible de restaurer la sauvegarde de secours au démarrage :', error);
+            loadGameSave();
+        }
+        syncOptionsControls();
+        const startupPlayButton = document.getElementById('btn-continue');
+        if (startupPlayButton) startupPlayButton.disabled = false;
+
+        // Prepare le premier niveau sans le demarrer : le menu titre reste affiche.
+        gameState = 'TITLE';
+        leavePlayingState();
+        const initialWorld = hasSavedProgress ? currentWorldIndex : 0;
+        const initialLevel = hasSavedProgress ? currentLevelIndex : 0;
+        if (!loadLevel(initialWorld, initialLevel)) {
+            loadLevel(0, 0);
+        }
+        showOverlay('title-screen');
+        startDailyChallengeFromUrl();
+
+        loop();
     } catch (error) {
-        console.error('Impossible de restaurer la sauvegarde de secours au démarrage :', error);
-        loadGameSave();
+        // Une exception ici laissait l'écran de chargement figé sans message :
+        // l'erreur est signalée et le shell reste utilisable.
+        console.error('Échec de l\'initialisation du moteur :', error);
+        if (typeof reportRuntimeError === 'function') {
+            reportRuntimeError(error, 'Initialisation');
+        }
+    } finally {
+        if (!window.__dungeonsEngineReady) {
+            window.__dungeonsEngineReady = true;
+            window.dispatchEvent(new Event('dungeons:engine-ready'));
+        }
     }
-    syncOptionsControls();
-    const startupPlayButton = document.getElementById('btn-continue');
-    if (startupPlayButton) startupPlayButton.disabled = false;
-
-    // Prepare le premier niveau sans le demarrer : le menu titre reste affiche.
-    gameState = 'TITLE';
-    leavePlayingState();
-    const initialWorld = hasSavedProgress ? currentWorldIndex : 0;
-    const initialLevel = hasSavedProgress ? currentLevelIndex : 0;
-    if (!loadLevel(initialWorld, initialLevel)) {
-        loadLevel(0, 0);
-    }
-    showOverlay('title-screen');
-    startDailyChallengeFromUrl();
-
-    loop();
-    window.__dungeonsEngineReady = true;
-    window.dispatchEvent(new Event('dungeons:engine-ready'));
 }
 
 initializeGameRuntime();

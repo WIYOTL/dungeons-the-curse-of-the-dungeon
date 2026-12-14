@@ -138,5 +138,10 @@
     window.requestAnimationFrame(() => markReady('screen-painted'));
     // Fallback: force screen-painted if rAF doesn't fire (e.g., background tab)
     window.setTimeout(() => markReady('screen-painted'), 3000);
+    // Filet global : si le moteur échoue pendant son initialisation, il n'émet
+    // jamais dungeons:engine-ready / dungeons:first-frame. Ne jamais laisser
+    // l'écran de chargement bloqué : les jalons manquants sont forcés.
+    window.setTimeout(() => markReady('engine-ready'), 15000);
+    window.setTimeout(() => markReady('first-frame'), 15500);
     setProgress(0);
 })();

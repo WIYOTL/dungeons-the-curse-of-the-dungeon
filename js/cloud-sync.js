@@ -349,7 +349,7 @@
                 const localSave = localRaw ? JSON.parse(localRaw) : null;
 
                 const { data: cloudRow, error } = await client.from('player_saves')
-                    .select('save_data, updated_at, device_id')
+                    .select('save_data, updated_at, device_id, checksum')
                     .eq('user_id', user.id)
                     .maybeSingle();
                 if (error) throw error;
