@@ -525,7 +525,7 @@ test('V123: version 1.2.3 is consistent and the service worker cache is renewed'
     const version = require(path.join(root, 'package.json')).version;
     assert.equal(version, '1.2.3');
     const sw = read('service-worker.js');
-    assert.match(sw, /dungeons-shell-v20/);
+    assert.match(sw, /dungeons-shell-v21/);
     const changelog = read('CHANGELOG.md');
     assert.match(changelog, /## V1\.2\.3/);
     const index = read('index.html');
