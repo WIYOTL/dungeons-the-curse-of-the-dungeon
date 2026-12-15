@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.2.2';
+window.__DUNGEONS_BUILD = 'V1.2.3';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();
@@ -1057,6 +1057,9 @@ function loadLevel(worldIdx, lvlIdx) {
     particles = [];
     damageTexts = [];
     levelElements = [];
+    // Un télégraphe de boss (< 1 s de vie) ne doit pas survivre au changement de
+    // niveau : sinon cercle fantôme dans le nouveau niveau et dégâts possibles au spawn.
+    bossTelegraphs = [];
     bossRewardShown = false;
     walls = [];
     floorTiles = [];
@@ -1460,6 +1463,11 @@ function update(frameScale = 1) {
     enemies.forEach(e => {
         e.previousX = e.x;
         e.previousY = e.y;
+        // La phase anime le comportement de combat (pivots des Escarmoucheurs) :
+        // avancée liée à frameScale dans update(), pas dans draw(), sinon la
+        // logique dépend du taux de rafraîchissement (60/120 Hz) — y compris le
+        // défi quotidien à seed fixe, qui cesserait d'être équitable entre appareils.
+        e.phase += 0.05 * frameScale;
         if (e.attackCd > 0) e.attackCd = Math.max(0, e.attackCd - frameScale);
         if (e.specialCd > 0) e.specialCd = Math.max(0, e.specialCd - frameScale);
         if (e.stagger > 0) e.stagger = Math.max(0, e.stagger - frameScale);
@@ -1693,7 +1701,10 @@ function update(frameScale = 1) {
                     score += item.value * 2;
                     updateMissionByEvent('goldCollected');
                     spawnParticles(item.x, item.y, '#f9d342', 10);
-                    saveGame(true);
+                    // Sauvegarde débancée : une écriture immédiate (force) par pièce
+                    // d'or saturait le stockage et faisait chuter les FPS sur mobile ;
+                    // le flush pagehide/visibilitychange et l'autosave couvrent la perte.
+                    saveGame();
                 } else if (item.type === 'potion') {
                     if (challengeState['no-potion']) {
                         item.collected = false;
@@ -2300,7 +2311,6 @@ function draw() {
     rebuildSeparationGrid();
     enemies.forEach(e => {
         ctx.save();
-        e.phase += 0.05;
         let pulse = Math.sin(e.phase) * 3;
         const drawX = Number.isFinite(e.previousX)
             ? e.previousX + (e.x - e.previousX) * renderAlpha

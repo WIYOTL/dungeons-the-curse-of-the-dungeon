@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.2.2';
+window.__DUNGEONS_SAVE_BUILD = 'V1.2.3';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -260,6 +260,33 @@ function deleteFallbackSaveRecord(key = 'dungeonsSave') {
         const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readwrite');
         transaction.objectStore(FALLBACK_SAVE_STORE).delete(key);
         transaction.oncomplete = () => resolve(true);
+        transaction.onerror = () => reject(transaction.error || new Error('Suppression IndexedDB impossible.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Suppression IndexedDB annulée.'));
+    }));
+    fallbackSaveQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+}
+
+// Supprime tous les enregistrements dont la clé satisfait le prédicat (copies de
+// récupération, etc.) : les clés sont générées avec un horodatage, elles ne
+// peuvent pas être énumérées par un delete à clé fixe.
+function deleteFallbackSaveRecordsWhere(predicate = () => false) {
+    const operation = fallbackSaveQueue.then(() => openFallbackSaveDatabase()).then(database => new Promise((resolve, reject) => {
+        const transaction = database.transaction(FALLBACK_SAVE_STORE, 'readwrite');
+        const store = transaction.objectStore(FALLBACK_SAVE_STORE);
+        let deletedCount = 0;
+        const cursorRequest = store.openCursor();
+        cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const recordKey = typeof cursor.key === 'string' ? cursor.key : String(cursor.key ?? '');
+            if (predicate(recordKey)) {
+                deletedCount++;
+                store.delete(recordKey);
+            }
+            cursor.continue();
+        };
+        transaction.oncomplete = () => resolve(deletedCount);
         transaction.onerror = () => reject(transaction.error || new Error('Suppression IndexedDB impossible.'));
         transaction.onabort = () => reject(transaction.error || new Error('Suppression IndexedDB annulée.'));
     }));
@@ -2284,6 +2311,13 @@ function closeOptions() {
 }
 
 function resumeGame() {
+    // Le bouton REPRENDRE de l'écran pause appelle resumeGame() directement, sans
+    // passer par toggleGamePause : restaurer le chrono Speed-run ici aussi, sinon
+    // runTimerStartTime reste null et le compte à rebours reste figé à la valeur
+    // de la pause pour tout le reste du niveau.
+    if (challengeState['speed-run'] && runTimerRemaining !== null && runTimerStartTime === null) {
+        runTimerStartTime = performance.now();
+    }
     enterPlayingState();
 }
 
@@ -2313,3 +2347,4 @@ let keys = {};
 
 window.migrateV116ToV120 = migrateV116ToV120;
 window.deleteFallbackSaveRecord = deleteFallbackSaveRecord;
+window.deleteFallbackSaveRecordsWhere = deleteFallbackSaveRecordsWhere;

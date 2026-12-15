@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <title>Dungeons: The Curse of the Dungeon — V1.2.2</title>
+    <title>Dungeons: The Curse of the Dungeon — V1.2.3</title>
     <meta name="theme-color" content="#060709">
     <meta name="description" content="Explorez les donjons, relevez des défis seedés et complétez la campagne dans ce jeu d’action gratuit.">
     <link rel="icon" href="./icons/dungeon-192.png" type="image/png">
@@ -186,6 +186,13 @@
             padding: 20px;
             background: rgba(0, 0, 0, .86);
         }
+        /* display: grid écrase sinon la règle UA [hidden] : le voile plein écran
+           resterait superposé (z-index 5000 au-dessus des écrans de menu) et
+           intercepterait tous les taps — le bouton COMPTE JOUEUR restait visible
+           mais inerte derrière lui. */
+        .tutorial-dialog[hidden] {
+            display: none !important;
+        }
         .tutorial-card {
             width: min(520px, 100%);
             padding: 28px;
@@ -361,6 +368,8 @@
         .overlay-screen {
             position: fixed;
             top: 0; left: 0; width: 100vw; height: 100vh;
+            /* iOS Safari : 100vh ignore les barres dynamiques ; 100dvh sinon repli sur 100vh */
+            height: 100dvh;
             background: radial-gradient(circle at center, rgba(18, 24, 32, 0.94) 0%, rgba(6, 7, 9, 0.98) 100%);
             display: flex;
             flex-direction: column;
@@ -895,6 +904,16 @@
         }
         #account-screen .account-card {
             width: min(600px, 100%);
+            /* L'écran Compte est plus haut que le viewport sur iPad/iPhone (surtout en
+               paysage ou clavier ouvert) : l'overlay est fixed sans défilement, le bas
+               (boutons, zone sensible) restait inatteignable. Défilement interne. */
+            max-height: calc(100vh - 130px);
+            max-height: calc(100dvh - 130px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #account-screen {
+            padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
         }
         #account-screen .account-actions {
             display: grid;
@@ -4014,7 +4033,7 @@
                     <option value="en">English</option>
                 </select>
             </label>
-            <div class="title-edition"><span>WEB EDITION</span><span>V1.2.2</span></div>
+            <div class="title-edition"><span>WEB EDITION</span><span>V1.2.3</span></div>
             <div class="title-legal-note">Wiyotl est une marque déposée.<br>Tous droits réservés.</div>
             <nav class="title-legal-links" aria-label="Informations et assistance">
                 <a href="./privacy.html">Confidentialité</a>
@@ -4125,7 +4144,7 @@
                 <section class="options-card">
                     <h3>📊 INFORMATIONS</h3>
                     <div class="options-info">
-                        <div>Dungeons : The Curse of The Dungeon <span>Ver. 1.2.2</span></div>
+                        <div>Dungeons : The Curse of The Dungeon <span>Ver. 1.2.3</span></div>
                         <div>Développeur <span>Wiyotl</span></div>
                         <div>Mondes <span>3</span></div>
                         <div>Niveaux <span>21</span></div>

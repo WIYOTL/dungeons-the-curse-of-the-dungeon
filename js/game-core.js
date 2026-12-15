@@ -923,7 +923,13 @@ function getMissionDefinition(id) {
 
 function saveMissionState() {
     saveGame();
-    renderMissionsScreen();
+    // Chaque reconstruction des 30 cartes de mission coûte cher (innerHTML complet) :
+    // jusqu'à 6 appels par élimination via updateMissionByEvent. Ne re-rendre que si
+    // l'écran des missions est réellement affiché.
+    const missionsScreen = document.getElementById('missions-screen');
+    if (missionsScreen && !missionsScreen.classList.contains('hidden')) {
+        renderMissionsScreen();
+    }
 }
 
 function completeMission(mission, state) {
@@ -1825,6 +1831,12 @@ function startSelectedLevel(wIdx, lIdx) {
     // Reprise après une mort : ne jamais démarrer un niveau avec 0 PV
     // (les PV à 0 peuvent avoir été persistés depuis l'écran de mort).
     if (player.hp <= 0) player.hp = player.maxHp;
+    // Un défi quotidien ou un Boss-Rush en cours ne doit pas contaminer le niveau
+    // choisi manuellement (seed, modificateurs, portail boss-rush, résultat enregistré) :
+    // « Pause → Sélection niveau » quitte le défi.
+    if (activeChallenge || bossRushState || dailyChallenge) {
+        clearChallengeRuntimeState({ keepChallengeConfig: true });
+    }
     const playButton = document.getElementById('btn-continue');
     currentWorldIndex = wIdx;
     currentLevelIndex = lIdx;

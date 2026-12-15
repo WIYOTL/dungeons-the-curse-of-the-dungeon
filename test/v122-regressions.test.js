@@ -330,11 +330,11 @@ test('V122-9: account deletion also purges recovery copies from localStorage', a
 
 // --- Maintenance : cohérence de version et cache service worker ----------------
 
-test('V122: version 1.2.2 is consistent and the service worker cache is renewed', () => {
-    const version = require(path.join(root, 'package.json')).version;
-    assert.equal(version, '1.2.2');
+test('V122: the release is consistent and the service worker cache is renewed', () => {
+    // La cohérence exacte de la version courante est couverte par
+    // test/pwa-regressions.test.js et test/v123-regressions.test.js.
     const sw = read('service-worker.js');
-    assert.match(sw, /dungeons-shell-v19/);
+    assert.match(sw, /dungeons-shell-v\d+/);
     const changelog = read('CHANGELOG.md');
     assert.match(changelog, /## V1\.2\.2/);
 });

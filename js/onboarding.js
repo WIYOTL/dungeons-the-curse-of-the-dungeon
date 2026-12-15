@@ -47,6 +47,22 @@
         document.getElementById('tutorial-next').focus();
     });
     document.getElementById('tutorial-skip').addEventListener('click', closeTutorial);
+    // Un tap sur le fond (hors de la carte) ferme le tutoriel : le voile couvre
+    // sinon tout l'écran de titre et les joueurs tapaient le bouton COMPTE JOUEUR
+    // ou le menu derrière lui sans aucun effet, l'écran paraissant figé.
+    // Le tap ne doit pas se perdre : s'il vise un bouton du menu sous le voile
+    // (COMPTE JOUEUR en pied de page…), il est transmis à cet élément — sinon le
+    // premier tap ne fait que fermer le voile et le bouton paraît inerte.
+    dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const forwardedX = event.clientX;
+        const forwardedY = event.clientY;
+        closeTutorial();
+        if (!forwardedX && !forwardedY) return; // clic clavier, hors voile
+        const target = document.elementFromPoint(forwardedX, forwardedY);
+        const actionable = target?.closest('button, a, select, input, label');
+        if (actionable) actionable.click();
+    });
     dialog.addEventListener('keydown', event => {
         if (event.key === 'Escape') closeTutorial();
         if (event.key === 'Tab') {

@@ -40,18 +40,31 @@
     ];
 
     function credentialsFromForm() {
-        let fallback = null;
-        for (const [emailId, passwordId] of CREDENTIAL_PAIRS) {
+        // Passer par l'ancêtre dont l'id se termine par « -screen » : closest() examine
+        // d'abord l'élément lui-même, et l'input de connexion a justement l'id
+        // cloud-email — l'« écran » détecté était donc l'input, jamais masqué, et les
+        // champs de connexion (autofill, échec précédent) écrasaient inscription et
+        // liaison invité.
+        const readPair = ([emailId, passwordId]) => {
             const emailInput = document.getElementById(emailId);
             const passwordInput = document.getElementById(passwordId);
             const email = emailInput?.value.trim() || '';
             const password = passwordInput?.value || '';
-            if (!email || !password) continue;
-            const screen = emailInput?.closest('[id^="cloud-"]');
-            if (screen && !screen.classList.contains('hidden')) return { email, password };
-            if (!fallback) fallback = { email, password };
+            if (!email || !password) return null;
+            return { email, password, screen: emailInput?.closest('[id$="-screen"]') || null };
+        };
+        for (const pair of CREDENTIAL_PAIRS) {
+            const found = readPair(pair);
+            if (found && (!found.screen || !found.screen.classList.contains('hidden'))) {
+                return { email: found.email, password: found.password };
+            }
         }
-        if (fallback) return fallback;
+        // Aucun écran visible avec des champs complets : dernier recours, la première
+        // paire non vide (comportement historique, écrans de test hors DOM).
+        for (const pair of CREDENTIAL_PAIRS) {
+            const found = readPair(pair);
+            if (found) return { email: found.email, password: found.password };
+        }
         throw new Error(window.t('Saisissez votre e-mail et votre mot de passe.'));
     }
 
@@ -150,6 +163,9 @@
         const sync = window.CloudSync;
         const localHash = sync ? sync.computeHash(sync.filterVolatile(saveData)) : null;
         if (localHash && cloudRow.checksum && localHash === cloudRow.checksum) return true;
+        // Le nuage correspond à ce que cet appareil a écrit en dernier : aucun autre
+        // appareil n'est intervenu, la divergence vient du jeu local — envoi autorisé.
+        if (sync?.isCloudRowUnchanged?.(user.id, cloudRow)) return true;
         if (divergentBehavior === 'complete-without-upload') return false;
         const conflict = (sync && sync.detectConflict)
             ? (sync.detectConflict(saveData, cloudRow.save_data || {})
@@ -169,15 +185,17 @@
 
     async function uploadSaveRecord(client, user, saveData) {
         const checksum = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(saveData)) : '';
+        const uploadedAt = new Date().toISOString();
         const { error } = await client.from('player_saves').upsert({
             user_id: user.id,
             save_data: saveData,
             save_version: saveData.saveVersion || 13,
             checksum,
             device_id: window.getDeviceId(),
-            updated_at: new Date().toISOString()
+            updated_at: uploadedAt
         }, { onConflict: 'user_id' });
         if (error) throw error;
+        window.CloudSync?.noteCloudWrite?.(user.id, { checksum, updatedAt: uploadedAt });
     }
 
     async function guardedUpload(client, user, saveData, divergentBehavior) {
@@ -255,6 +273,10 @@
         if (authStateListenerAttached) return;
         getSupabaseClient().then(client => {
             client.auth.onAuthStateChange((event, session) => {
+                // Un rafraîchissement de token (~1×/heure) ne doit pas fermer l'écran
+                // en cours : updateAuthUI masque tous les écrans, y compris celui d'un
+                // conflit en attente de résolution.
+                if (event === 'TOKEN_REFRESHED') return;
                 updateAuthUI();
                 if (event === 'SIGNED_IN' && session) {
                     window.CloudSync?.scheduleSync?.();
@@ -549,6 +571,12 @@
         }
         renderOwnedSkins();
         renderPhase3();
+        // Le nuage téléchargé devient l'état de référence de cet appareil : la
+        // prochaine divergence locale est un envoi, pas un conflit.
+        window.CloudSync?.noteCloudWrite?.(user.id, {
+            checksum: data.checksum || (window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(save)) : ''),
+            updatedAt: data.updated_at || null
+        });
         const message = window.t('Sauvegarde cloud chargée') + ' (' + new Date(data.updated_at).toLocaleString() + '). ' + window.t('La progression locale a été remplacée.');
         setCloudStatus(message);
         showNotification(window.t('Sauvegarde cloud chargée.'));
@@ -622,15 +650,18 @@
             throw new Error(window.t('Impossible de persister la sauvegarde résolue.'));
         }
         
+        const finalChecksum = window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(finalSave)) : '';
+        const resolvedAt = new Date().toISOString();
         const { error } = await client.from('player_saves').upsert({
             user_id: user.id,
             save_data: finalSave,
             save_version: finalSave.saveVersion || 13,
-            checksum: window.CloudSync ? window.CloudSync.computeHash(window.CloudSync.filterVolatile(finalSave)) : '',
+            checksum: finalChecksum,
             device_id: window.getDeviceId(),
-            updated_at: new Date().toISOString()
+            updated_at: resolvedAt
         }, { onConflict: 'user_id' });
         if (error) throw error;
+        window.CloudSync?.noteCloudWrite?.(user.id, { checksum: finalChecksum, updatedAt: resolvedAt });
 
         if (!loadGameSave(finalSaveStr, { skipFallbackSaveSync: true })) {
             throw new Error(window.t('La sauvegarde résolue n\'a pas pu être activée.'));
@@ -683,6 +714,13 @@
                 for (let slot = 0; slot < 3; slot++) {
                     await window.deleteFallbackSaveRecord('dungeonsSaveSlot' + slot);
                 }
+            }
+            // Les copies de récupération sont stockées sous des clés horodatées
+            // (dungeonsSave*FutureRecovery-<ts>) : elles ne peuvent pas être supprimées
+            // clé par clé. Les purger aussi du store IndexedDB, conformément à la
+            // politique de confidentialité (la purge localStorage ne suffit pas).
+            if (window.deleteFallbackSaveRecordsWhere) {
+                await window.deleteFallbackSaveRecordsWhere(key => key.includes('FutureRecovery-'));
             }
         } catch (e) { console.warn('Impossible de purger la sauvegarde IndexedDB :', e); }
         try {

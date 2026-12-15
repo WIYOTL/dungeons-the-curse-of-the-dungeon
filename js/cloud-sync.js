@@ -53,6 +53,42 @@
         return filtered;
     }
 
+    // État du nuage tel que cet appareil l'a vu lors de sa dernière écriture
+    // (envoi, téléchargement ou résolution de conflit) : permet de distinguer
+    // « j'ai joué localement depuis mon dernier envoi » (simple upload, pas un
+    // conflit) d'« un autre appareil a modifié le nuage » (vrai conflit).
+    const LAST_CLOUD_SYNC_KEY = 'dungeonsLastCloudSync';
+
+    function readLastCloudSync() {
+        try {
+            const raw = localStorage.getItem(LAST_CLOUD_SYNC_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return (parsed && typeof parsed === 'object') ? parsed : null;
+        } catch (e) { return null; }
+    }
+
+    function noteCloudWrite(userId, cloudState) {
+        try {
+            localStorage.setItem(LAST_CLOUD_SYNC_KEY, JSON.stringify({
+                userId,
+                checksum: cloudState?.checksum || null,
+                updatedAt: cloudState?.updatedAt || null
+            }));
+        } catch (e) {
+            // Stockage indisponible : la prochaine synchro proposera un conflit en cas
+            // de divergence, comportement sûr par défaut.
+        }
+    }
+
+    function isCloudRowUnchanged(userId, cloudRow) {
+        const last = readLastCloudSync();
+        if (!last || last.userId !== userId) return false;
+        if (!cloudRow) return !last.checksum;
+        if (last.checksum) return last.checksum === cloudRow.checksum;
+        return last.updatedAt === (cloudRow.updated_at || null);
+    }
+
     function diffObjects(local, cloud, prefix = '') {
         const diffs = [];
         const allKeys = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
@@ -153,12 +189,14 @@
             if (this.processing || this.queue.length === 0) return;
             if (!navigator.onLine) return;
             // Verrou inter-onglets : un seul onglet traite la file à la fois.
-            if (lockHeldByOther && lockOwnerId) return;
+            // Tester lockHeldByOther seul : lockOwnerId est null dès que cet onglet a
+            // relâché le verrou une fois, ce qui désactivait la garde pour toujours.
+            if (lockHeldByOther) return;
             acquireLock();
             this.processing = true;
             try {
                 while (this.queue.length > 0 && navigator.onLine) {
-                    if (lockHeldByOther && lockOwnerId) break;
+                    if (lockHeldByOther) break;
                     const op = this.queue[0];
                     try {
                         await window.CloudSync.syncNow({ direction: op.direction || 'auto' });
@@ -196,7 +234,7 @@
         }
 
         retryFailed() {
-            if (lockHeldByOther && lockOwnerId) return Promise.resolve();
+            if (lockHeldByOther) return Promise.resolve();
             acquireLock();
             const operation = (async () => {
                 try {
@@ -355,9 +393,12 @@
                 if (error) throw error;
                 const cloudSave = cloudRow?.save_data || null;
 
+                // Le nuage correspond-il à ce que cet appareil a écrit en dernier ?
+                // Si oui, une divergence locale est un simple upload, jamais un conflit.
+                const cloudUnchanged = isCloudRowUnchanged(user.id, cloudRow);
                 const conflict = detectConflict(localSave, cloudSave);
 
-                if (conflict?.hasConflict && !force) {
+                if (conflict?.hasConflict && !force && !cloudUnchanged) {
                     this.pendingConflict = { localSave, cloudSave, conflict, user };
                     this._setStatus('conflict');
                     throw new Error('CONFLICT_DETECTED');
@@ -375,7 +416,7 @@
                 if (action === 'upload' && localSave) {
                     const saveToUpload = { ...localSave, device_id: window.getDeviceId() };
                     const checksum = computeHash(filterVolatile(saveToUpload));
-                    if (cloudRow && cloudRow.checksum && cloudRow.checksum !== checksum && !force) {
+                    if (cloudRow && cloudRow.checksum && cloudRow.checksum !== checksum && !force && !cloudUnchanged) {
                         this.pendingConflict = { localSave, cloudSave, conflict: detectConflict(localSave, cloudSave), user };
                         this._setStatus('conflict');
                         throw new Error('CONFLICT_DETECTED');
@@ -383,17 +424,19 @@
                     if (cloudRow && cloudRow.checksum && cloudRow.checksum === checksum) {
                         // La sauvegarde distante est déjà identique : ne pas réécrire ni
                         // gonfler l'historique à chaque synchronisation automatique.
+                        noteCloudWrite(user.id, { checksum: cloudRow.checksum, updatedAt: cloudRow.updated_at });
                         this.lastSyncAt = Date.now();
                         this._setStatus('idle');
                         return { success: true, action: 'none' };
                     }
+                    const uploadedAt = new Date().toISOString();
                     const { error: saveError } = await client.from('player_saves').upsert({
                         user_id: user.id,
                         save_data: saveToUpload,
                         save_version: saveToUpload.saveVersion || 13,
                         checksum,
                         device_id: window.getDeviceId(),
-                        updated_at: new Date().toISOString()
+                        updated_at: uploadedAt
                     }, { onConflict: 'user_id' });
                     if (saveError) throw saveError;
                     const { error: historyError } = await client.from('player_save_history').insert({
@@ -405,6 +448,7 @@
                         device_id: window.getDeviceId()
                     });
                     if (historyError) throw historyError;
+                    noteCloudWrite(user.id, { checksum, updatedAt: uploadedAt });
                 } else if (action === 'download' && cloudSave) {
                     cloudSave.hasSavedProgress = true;
                     if (!window.validateImportedSave(cloudSave)) throw new Error('Sauvegarde cloud invalide');
@@ -426,6 +470,10 @@
                         device_id: window.getDeviceId()
                     });
                     if (historyError) throw historyError;
+                    noteCloudWrite(user.id, {
+                        checksum: cloudRow?.checksum || computeHash(filterVolatile(cloudSave)),
+                        updatedAt: cloudRow?.updated_at || null
+                    });
                     window.renderOwnedSkins();
                     window.renderPhase3();
                 }
@@ -459,6 +507,7 @@
 
             finalSave = { ...finalSave, device_id: window.getDeviceId() };
             const checksum = computeHash(filterVolatile(finalSave));
+            const resolvedAt = new Date().toISOString();
 
             const { error: saveError } = await client.from('player_saves').upsert({
                 user_id: user.id,
@@ -466,7 +515,7 @@
                 save_version: finalSave.saveVersion || 13,
                 checksum,
                 device_id: window.getDeviceId(),
-                updated_at: new Date().toISOString()
+                updated_at: resolvedAt
             }, { onConflict: 'user_id' });
             if (saveError) throw saveError;
 
@@ -479,6 +528,7 @@
                 device_id: window.getDeviceId()
             });
             if (historyError) throw historyError;
+            noteCloudWrite(user.id, { checksum, updatedAt: resolvedAt });
 
             const finalSaveData = JSON.stringify(finalSave);
             if (!await window.persistSaveRecord('dungeonsSave', finalSaveData, { force: true })) {
@@ -516,7 +566,9 @@
         detectConflict,
         mergeSaves,
         diffObjects,
-        filterVolatile
+        filterVolatile,
+        noteCloudWrite,
+        isCloudRowUnchanged
     };
 
     window.cloudSync = window.CloudSync;

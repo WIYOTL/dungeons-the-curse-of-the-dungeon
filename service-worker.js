@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dungeons-shell-v19';
+const CACHE_NAME = 'dungeons-shell-v21';
 const BASE_URL = new URL('./', self.location.href);
 const APP_ASSETS = [
     'index.html',
@@ -52,7 +52,11 @@ self.addEventListener('fetch', event => {
                 }
                 return response;
             })
-            .catch(async () => (await caches.match(shellUrl)
+            .catch(async () => (
+                // privacy.html est pré-caché : hors ligne, la navigation vers une page
+                // pré-cachée doit servir cette page, pas le shell du jeu.
+                await caches.match(request)
+                || await caches.match(shellUrl)
                 || Response.error())));
         return;
     }
