@@ -787,6 +787,8 @@
         [' h ', ' h '],
         [' min ', ' min '],
         [' s ', ' s '],
+        ['h', 'hr'],
+        ['s', 'sec'],
         ['cycle', 'cycle'],
         ['objectifs', 'objectives'],
         ['🏆 Mission secondaire terminée !', '🏆 Side mission completed!'],
@@ -973,10 +975,18 @@
         ["COPIER L'ERREUR", 'COPY ERROR'],
         ['BLOQUÉ', 'BLOCKED'],
         ['Impossible de charger ce slot : ', 'Could not load this slot: '],
+        ['Enregistrement impossible : une sauvegarde locale plus récente (schéma futur) bloque l’écriture.', 'Could not save: a more recent local save (future schema) is blocking writes.'],
         ['Sauvegarde migrée vers V1.2.0 (synchronisation cloud activée).', 'Save migrated to V1.2.0 (cloud sync enabled).']
     ].map(([source, target]) => [source, target]));
 
-    const french = Object.fromEntries(Object.entries(english).map(([source, target]) => [target, source]));
+    // Carte inverse EN→FR : premier libellé FR gagnant. Deux libellés FR
+    // distincts peuvent partager la même traduction EN (ex. OUVRIR/OUVERT →
+    // OPEN) ; Object.fromEntries gardait la dernière occurrence et un
+    // aller-retour FR→EN→FR remplaçait le libellé d'origine par un autre.
+    const french = {};
+    for (const [source, target] of Object.entries(english)) {
+        if (!(target in french)) french[target] = source;
+    }
     const textOriginals = new WeakMap();
     const attributeOriginals = new WeakMap();
     const whitespacePattern = /^(\s*)([\s\S]*?)(\s*)$/;
@@ -1009,6 +1019,7 @@
                 [/^(\d+) vaincu(s?)$/, '$1 defeated'],
                 [/^🪙 \+(\d+) Or( · 🎨 (.+))?$/, (_, gold, suffix, skin) => `🪙 +${gold} Gold${suffix ? ` · 🎨 ${english[skin] || skin}` : ''}`],
                 [/^🪙 \+(\d+) Or · ❤️ (.+)$/, (_, gold, health) => `🪙 +${gold} Gold · ❤️ ${english[health] || health}`],
+                [/^(\d+) h (\d{2}) min (\d{2}) s$/, '$1 hr $2 min $3 sec'],
                 [/^(\d+) h (\d{2}) min$/, '$1 hr $2 min'],
                 [/^(\d+) min (\d{2}) s$/, '$1 min $2 sec'],
                 [/^\+(\d+) PV$/, '+$1 HP'],
@@ -1064,6 +1075,7 @@
                 [/^(\d+) defeated$/, '$1 vaincu$2'],
                 [/^🪙 \+(\d+) Gold( · 🎨 (.+))?$/, (_, gold, suffix, skin) => `🪙 +${gold} Or${suffix ? ` · 🎨 ${french[skin] || skin}` : ''}`],
                 [/^🪙 \+(\d+) Gold · ❤️ (.+)$/, (_, gold, health) => `🪙 +${gold} Or · ❤️ ${french[health] || health}`],
+                [/^(\d+) hr (\d{2}) min (\d{2}) sec$/, '$1 h $2 min $3 s'],
                 [/^(\d+) hr (\d{2}) min$/, '$1 h $2 min'],
                 [/^(\d+) min (\d{2}) sec$/, '$1 min $2 s'],
                 [/^\+(\d+) HP$/, '+$1 PV'],

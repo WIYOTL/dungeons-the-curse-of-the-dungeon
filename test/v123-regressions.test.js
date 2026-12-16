@@ -521,14 +521,14 @@ test('V123-i18n: shop artifact, completion badge and mastery rewards translate t
 
 // --- Maintenance : version et cache service worker ------------------------------
 
-test('V123: version 1.2.3 is consistent and the service worker cache is renewed', () => {
+test('V123: version 1.2.4 is consistent and the service worker cache is renewed', () => {
     const version = require(path.join(root, 'package.json')).version;
-    assert.equal(version, '1.2.3');
+    assert.equal(version, '1.2.4');
     const sw = read('service-worker.js');
-    assert.match(sw, /dungeons-shell-v21/);
+    assert.match(sw, /dungeons-shell-v22/);
     const changelog = read('CHANGELOG.md');
     assert.match(changelog, /## V1\.2\.3/);
     const index = read('index.html');
-    assert.match(index, /V1\.2\.3/);
-    assert.doesNotMatch(index, /V1\.2\.2/);
+    assert.match(index, /V1\.2\.4/);
+    assert.doesNotMatch(index, /V1\.2\.3/);
 });

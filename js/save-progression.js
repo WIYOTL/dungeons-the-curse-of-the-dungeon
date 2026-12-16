@@ -1,4 +1,4 @@
-window.__DUNGEONS_SAVE_BUILD = 'V1.2.3';
+window.__DUNGEONS_SAVE_BUILD = 'V1.2.4';
 let saveWritesAuthorized = false;
 const FALLBACK_SAVE_DB = 'dungeons-save-fallback';
 const FALLBACK_SAVE_STORE = 'records';
@@ -1095,6 +1095,13 @@ function normalizePhase3Data(save) {
     }
 
     async function saveToSlot() {
+        // Comme saveGameNow : sans cette garde, un état par défaut (schéma futur
+        // bloquant l'écriture) pouvait écraser un slot valide avec la bannière
+        // trompeuse « Slot enregistré. »
+        if (!saveWritesAuthorized) {
+            showNotification(window.t('Enregistrement impossible : une sauvegarde locale plus récente (schéma futur) bloque l’écriture.'));
+            return false;
+        }
         const slot = document.getElementById('save-slot-select').value;
         const key = `dungeonsSaveSlot${slot}`;
         const save = buildSaveData();
@@ -1597,6 +1604,7 @@ function buildSaveData() {
         selectedBuild,
         challengeState,
         phase3Stats,
+        completion100Notified,
         bestiary,
         activeChallenge,
         dailyChallenge,
@@ -1879,6 +1887,10 @@ if (!validateImportedSave(save)) {
     claimedBossRewards = missionTracking.claimedBossRewards;
     claimedBossRewardIds = missionTracking.claimedBossRewardIds;
     claimedMissionRewards = missionTracking.claimedMissionRewards;
+    // Revalider les missions conditionnelles maintenant que le suivi (skins
+    // utilisés, skins de fin de monde) est restauré : normalizeMissionProgress
+    // ne connaît que le compteur, falsifiable par la garde refusée en session.
+    reconcileConditionalMissionCompletion(missionTracking);
     const secretMission = secondaryMissionProgress['world-secrets'];
     if (secretMission) {
         secretMission.current = Math.min(secretRoomDefinitions.length, discoveredSecretRooms.length);
@@ -1957,10 +1969,17 @@ if (!validateImportedSave(save)) {
     player._buildDamageMultiplier = Number.isFinite(buildModifiers.damage) && buildModifiers.damage > 0 ? buildModifiers.damage : BUILD_DEFINITIONS[selectedBuild].damage;
     player._buildSpeedMultiplier = Number.isFinite(buildModifiers.speed) && buildModifiers.speed > 0 ? buildModifiers.speed : BUILD_DEFINITIONS[selectedBuild].speed;
     player._buildDashSpeedMultiplier = Number.isFinite(buildModifiers.dashSpeed) && buildModifiers.dashSpeed > 0 ? buildModifiers.dashSpeed : BUILD_DEFINITIONS[selectedBuild].dashSpeed;
-    player.abilities = Array.isArray(save.abilities) ? [...new Set(save.abilities.filter(value => ['precision', 'ember', 'vampirism'].includes(value)))] : [];
-    player.relics = Array.isArray(save.relics)
-        ? [...new Set(save.relics.filter(value => VALID_RELIC_IDS.has(value)))]
+    // Jusqu'en V1.2.3, les choix de progression leech/fortune/shell étaient poussés
+    // dans abilities alors que leurs effets consultent relics : les récupérer ici,
+    // d'autant que le filtre ci-dessous les retirait d'abilities au chargement.
+    const salvagedRelics = Array.isArray(save.abilities)
+        ? save.abilities.filter(value => ['leech', 'fortune', 'shell'].includes(value))
         : [];
+    player.abilities = Array.isArray(save.abilities) ? [...new Set(save.abilities.filter(value => ['precision', 'ember', 'vampirism'].includes(value)))] : [];
+    player.relics = [...new Set([
+        ...(Array.isArray(save.relics) ? save.relics.filter(value => VALID_RELIC_IDS.has(value)) : []),
+        ...salvagedRelics
+    ])];
     completedBuilds = Array.isArray(save.completedBuilds)
         ? [...new Set(save.completedBuilds.filter(value => typeof value === 'string' && Object.keys(BUILD_DEFINITIONS).includes(value)))]
         : [];
@@ -2031,6 +2050,11 @@ if (!validateImportedSave(save)) {
     if (typeof updateSecondaryMissionMilestones === 'function') {
         updateSecondaryMissionMilestones();
     }
+    // Restaurer le drapeau de notification « 100 % » : sans persistance, un
+    // joueur à 100 % revoyait la notification (et un saveGame forcé) à chaque
+    // session, dès le premier événement de complétion.
+    completion100Notified = save.completion100Notified === true
+        || (typeof getGameCompletionPercent === 'function' && getGameCompletionPercent() >= 100);
     return hasSavedProgress;
 }
 

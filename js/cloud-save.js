@@ -271,6 +271,9 @@
 
     function attachAuthStateListener() {
         if (authStateListenerAttached) return;
+        // Poser le drapeau avant l'appel évite les écouteurs en double si la
+        // fonction est rappelée pendant la résolution de la promesse.
+        authStateListenerAttached = true;
         getSupabaseClient().then(client => {
             client.auth.onAuthStateChange((event, session) => {
                 // Un rafraîchissement de token (~1×/heure) ne doit pas fermer l'écran
@@ -285,8 +288,12 @@
                     window.CloudSync.pendingConflict = null;
                 }
             });
-        }).catch(() => {});
-        authStateListenerAttached = true;
+        }).catch(() => {
+            // Échec au démarrage (lancement hors ligne, CDN indisponible) :
+            // réarmer le drapeau pour qu'une connexion ou une inscription
+            // ultérieure rattache l'écouteur au lieu d'un no-op silencieux.
+            authStateListenerAttached = false;
+        });
     }
 
     window.cloudSignUp = () => runCloudAction(async () => {
@@ -699,6 +706,10 @@
         localStorage.removeItem('dungeonsSettings');
         localStorage.removeItem('dungeons_guest_link_pending');
         localStorage.removeItem('dungeonsSyncQueue');
+        // Mémorise l'identifiant utilisateur, le checksum et l'horodatage du
+        // dernier envoi cloud : le purger aussi, conformément à la politique
+        // de confidentialité (« Compte et données locales supprimés »).
+        localStorage.removeItem('dungeonsLastCloudSync');
         // Les slots de sauvegarde contiennent aussi une progression locale : la
         // politique de confidentialité promet leur suppression avec le compte.
         for (let slot = 0; slot < 3; slot++) {

@@ -199,7 +199,7 @@
                     if (lockHeldByOther) break;
                     const op = this.queue[0];
                     try {
-                        await window.CloudSync.syncNow({ direction: op.direction || 'auto' });
+                        await window.CloudSync.syncNow({ direction: op.direction || 'auto', silent: true });
                         this.queue.shift();
                         this.saveQueue();
                     } catch (error) {
@@ -311,11 +311,14 @@
                     lockLastSeen = at || Date.now();
                 } else if (type === 'sync-lock-released') {
                     if (!lockHeldByOther) return;
-                    // Vérifier qu'aucun autre heartbeat n'est arrivé récemment depuis le release
-                    setTimeout(() => {
-                        const now = Date.now();
-                        if (now - lockLastSeen > 3000) lockHeldByOther = false;
-                    }, 500);
+                    // Lever le drapeau immédiatement : l'ancienne temporisation
+                    // comparait lockLastSeen à plus de 3 s, or le heartbeat (2 s)
+                    // est stoppé au release — la condition était inatteignable et
+                    // l'onglet observateur restait bloqué jusqu'au rechargement.
+                    // Si un autre onglet détient encore le verrou, ses heartbeats
+                    // remettront lockHeldByOther à true bien avant le prochain
+                    // process().
+                    lockHeldByOther = false;
                 }
             };
             bc.onerror = () => {};
@@ -370,7 +373,7 @@
         },
 
         async syncNow(options = {}) {
-            const { force = false, direction = 'auto' } = options;
+            const { force = false, direction = 'auto', silent = false } = options;
             if (!navigator.onLine) {
                 this._setStatus('offline');
                 throw new Error('Hors ligne');
@@ -480,7 +483,10 @@
 
                 this.lastSyncAt = Date.now();
                 this._setStatus('idle');
-                window.showNotification(window.t('Synchronisation terminée'));
+                // La file ne contient que des synchronisations automatiques :
+                // un toast en pleine partie à chaque autosave n'est pas un envoi
+                // « silencieux ». Les appelants manuels (futurs) gardent le toast.
+                if (!silent) window.showNotification(window.t('Synchronisation terminée'));
                 return { success: true, action };
             } catch (error) {
                 if (error.message === 'CONFLICT_DETECTED') throw error;

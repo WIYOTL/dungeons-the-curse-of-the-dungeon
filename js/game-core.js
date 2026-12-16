@@ -932,15 +932,26 @@ function saveMissionState() {
     }
 }
 
+// Missions dont la complétion dépend d'une condition au-delà du compteur :
+// le compteur (nombre de skins/mondes) peut atteindre la cible sans que la
+// condition (rouge + or + distincts) soit remplie.
+function secondaryMissionConditionMet(id) {
+    if (id === 'all-colors') {
+        return killSkinsUsed.includes('red') && killSkinsUsed.includes('gold')
+            && killSkinsUsed.some(skin => !['red', 'gold'].includes(skin));
+    }
+    if (id === 'rainbow-worlds') {
+        return Object.values(worldCompletionSkins).includes('red')
+            && Object.values(worldCompletionSkins).includes('gold')
+            && new Set(Object.values(worldCompletionSkins)).size >= 3;
+    }
+    return true;
+}
+
 function completeMission(mission, state) {
     if (state.completed) return false;
-    if (mission.id === 'all-colors'
-        && !(killSkinsUsed.includes('red') && killSkinsUsed.includes('gold')
-            && killSkinsUsed.some(skin => !['red', 'gold'].includes(skin)))) return false;
-    if (mission.id === 'rainbow-worlds'
-        && !(Object.values(worldCompletionSkins).includes('red')
-            && Object.values(worldCompletionSkins).includes('gold')
-            && new Set(Object.values(worldCompletionSkins)).size >= 3)) return false;
+    if (mission.id === 'all-colors' && !secondaryMissionConditionMet('all-colors')) return false;
+    if (mission.id === 'rainbow-worlds' && !secondaryMissionConditionMet('rainbow-worlds')) return false;
     state.current = mission.target;
     state.completed = true;
     const reward = SECONDARY_MISSION_REWARDS[mission.id];
@@ -954,6 +965,29 @@ function completeMission(mission, state) {
     updateMenuStats();
     updateSecondaryMissionMilestones();
     return true;
+}
+
+// Le compteur de ces missions est persisté même quand la condition refuse la
+// complétion (updateMissionProgress écrit current avant l'arbitrage) : sans
+// revalidation, un rechargement déclarait la mission terminée (current >=
+// target) et versait la récompense sans les conditions réelles. Les
+// sauvegardes sans aucune donnée de suivi (anciennes fixtures) ne sont pas
+// touchées : seul un suivi présent mais contradictoire annule la complétion.
+function reconcileConditionalMissionCompletion(tracking) {
+    const killSkins = tracking && Array.isArray(tracking.killSkinsUsed) ? tracking.killSkinsUsed : killSkinsUsed;
+    const worldSkins = tracking && tracking.worldCompletionSkins && typeof tracking.worldCompletionSkins === 'object'
+        ? tracking.worldCompletionSkins : worldCompletionSkins;
+    const allColors = secondaryMissionProgress['all-colors'];
+    if (allColors && allColors.current >= allColors.target && killSkins.length) {
+        allColors.completed = killSkins.includes('red') && killSkins.includes('gold')
+            && killSkins.some(skin => !['red', 'gold'].includes(skin));
+    }
+    const rainbow = secondaryMissionProgress['rainbow-worlds'];
+    if (rainbow && rainbow.current >= rainbow.target && Object.keys(worldSkins).length) {
+        rainbow.completed = Object.values(worldSkins).includes('red')
+            && Object.values(worldSkins).includes('gold')
+            && new Set(Object.values(worldSkins)).size >= 3;
+    }
 }
 
 function grantMissionReward(missionId) {
@@ -2153,12 +2187,19 @@ function generateDeviceId() {
 
 function getDeviceId() {
     const key = 'dungeons_device_id';
-    let deviceId = localStorage.getItem(key);
-    if (!deviceId) {
-        deviceId = generateDeviceId();
-        localStorage.setItem(key, deviceId);
+    try {
+        let deviceId = localStorage.getItem(key);
+        if (!deviceId) {
+            deviceId = generateDeviceId();
+            localStorage.setItem(key, deviceId);
+        }
+        return deviceId;
+    } catch (error) {
+        // Stockage bloqué (navigation privée, restrictions) : renvoyer un
+        // identifiant volatil plutôt que de faire échouer l'envoi cloud avec
+        // une exception brute.
+        return generateDeviceId();
     }
-    return deviceId;
 }
 
 window.getDeviceId = getDeviceId;

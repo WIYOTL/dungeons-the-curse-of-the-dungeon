@@ -1,6 +1,6 @@
 // Marqueur de build : affiché dans le pied de l'écran titre. Si ce libellé n'apparaît pas
 // sur l'appareil, le navigateur exécute un js/game-runtime.js périmé (cache).
-window.__DUNGEONS_BUILD = 'V1.2.3';
+window.__DUNGEONS_BUILD = 'V1.2.4';
 
 const touchControlKeys = Object.create(null);
 const touchControlPointers = new Map();
@@ -163,7 +163,22 @@ function flushActiveGameSave() {
 }
 
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden) flushActiveGameSave();
+    if (document.hidden) {
+        flushActiveGameSave();
+        // Le chrono Speed-run est une horloge murale : un onglet masqué suspend
+        // rAF (le jeu est figé) mais pas performance.now() — décompter aussi le
+        // temps passé hors du jeu faisait perdre le défi au retour (mobile).
+        if (gameState === 'PLAYING' && challengeState['speed-run'] && runTimerStartTime !== null) {
+            runTimerPausedDuration += performance.now() - runTimerStartTime;
+            runTimerStartTime = null;
+        }
+    } else if (gameState === 'PLAYING' && challengeState['speed-run']
+        && runTimerRemaining !== null && runTimerStartTime === null) {
+        // Retour au premier plan : ne reprendre le chrono que si le jeu n'est
+        // pas en pause (une pause via le menu laisse runTimerStartTime null aussi,
+        // mais gameState vaut alors PAUSED).
+        runTimerStartTime = performance.now();
+    }
 });
 window.addEventListener('pagehide', flushActiveGameSave);
 
@@ -1016,7 +1031,11 @@ function loadLevel(worldIdx, lvlIdx) {
         portalNotificationShown,
         cameraX: camera.x,
         cameraY: camera.y,
-        challengeSnapshot: currentLevelChallengeSnapshot
+        challengeSnapshot: currentLevelChallengeSnapshot,
+        runTimerRemaining,
+        runTimerStartTime,
+        runTimerPausedDuration,
+        levelGenerationRandom
     };
 
     const restorePreviousLevel = () => {
@@ -1037,7 +1056,13 @@ function loadLevel(worldIdx, lvlIdx) {
         camera.x = previousState.cameraX;
         camera.y = previousState.cameraY;
         currentLevelChallengeSnapshot = previousState.challengeSnapshot;
-        levelGenerationRandom = null;
+        // Restaurer le chrono Speed-run et le générateur seedé de ce niveau :
+        // loadLevel les réinitialise avant ses points d'échec, et les perdre ici
+        // remettait 150 s pleines au joueur et découchait le défi quotidien.
+        runTimerRemaining = previousState.runTimerRemaining;
+        runTimerStartTime = previousState.runTimerStartTime;
+        runTimerPausedDuration = previousState.runTimerPausedDuration;
+        levelGenerationRandom = previousState.levelGenerationRandom;
         return false;
     };
 
@@ -1309,7 +1334,10 @@ function offerProgressionChoice() {
     const productId = choice.id.startsWith('frost') || choice.id.startsWith('ward') || choice.id.startsWith('leech') || choice.id.startsWith('fortune') || choice.id.startsWith('shell')
         ? 'relic-' + choice.id
         : 'ability-' + choice.id;
-    if (choice.id === 'frost' || choice.id === 'ward') player.relics.push(choice.id);
+    // Les cinq reliques (frost, ward, leech, fortune, shell) portent leurs effets
+    // via player.relics : leech/fortune/shell étaient poussées dans abilities,
+    // qui ne les consulte jamais. precision et ember restent des capacités.
+    if (['frost', 'ward', 'leech', 'fortune', 'shell'].includes(choice.id)) player.relics.push(choice.id);
     else player.abilities.push(choice.id);
     markPurchasedProduct(productId);
     showNotification(window.t('✨ Choix de progression : ') + choice.label, 4200);
@@ -1337,6 +1365,10 @@ function update(frameScale = 1) {
         updateRunTimerDisplay();
         if (runTimerRemaining === 0) {
             phase3Stats.deaths++;
+            // Le time-out est une défaite comme une autre : sans cet appel, un
+            // défi quotidien joué avec l'option Speed-run n'enregistrait jamais
+            // son résultat (tentative invisible, partage masqué).
+            finishDailyChallenge('defeat');
             gameState = 'GAMEOVER';
             clearInputState();
             leavePlayingState();
